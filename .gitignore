@@ -1,0 +1,49 @@
+# Build artifacts
+bin/
+obj/
+out/
+publish/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+ARM/
+ARM64/
+
+# Visual Studio / IDE / Editor files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# NuGet / Packages
+*.nupkg
+*.snupkg
+packages/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Test results & Coverage
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+
+# Runtime & WebView2 local caches / logs
+*.log
+*.dmp
+*.WebView2/
+EBWebView/
+crashdumps/
+
+# OS / Misc
+Thumbs.db
+Desktop.ini
+.DS_Store
+*~

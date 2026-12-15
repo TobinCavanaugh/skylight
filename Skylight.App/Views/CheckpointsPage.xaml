@@ -1,0 +1,113 @@
+<UserControl x:Class="Skylight.App.Views.CheckpointsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             SizeChanged="OnPageSizeChanged">
+    <Grid Margin="16,14,16,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                <CheckBox x:Name="ChkAutoCheckpoint"
+                          Content="Auto-checkpoint on Deploy"
+                          Checked="OnAutoCheckpointToggled"
+                          Unchecked="OnAutoCheckpointToggled"
+                          VerticalAlignment="Center"
+                          Margin="0,2,10,2" />
+                <ui:Button Content="Open Git Folder" Icon="{ui:SymbolIcon FolderOpen24}" Click="OnOpenRepoClick" Margin="0,2,0,2" />
+            </WrapPanel>
+            <StackPanel>
+                <TextBlock Style="{StaticResource SkylightPageTitle}" Text="Config Checkpoints (Git)" />
+                <TextBlock Style="{StaticResource SkylightPageSubtitle}" Margin="0,2,0,0" Text="Version history for load order, mod priorities, categories, and settings." />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Create Checkpoint Bar -->
+        <Border Grid.Row="1" Style="{StaticResource SkylightCardBorder}" Padding="10" Margin="0,0,0,10">
+            <DockPanel>
+                <ui:Button x:Name="BtnCreateCheckpoint"
+                           DockPanel.Dock="Right"
+                           Appearance="Primary"
+                           Content="Create Checkpoint"
+                           Icon="{ui:SymbolIcon Save24}"
+                           Click="OnCreateCheckpointClick"
+                           Margin="8,0,0,0" />
+                <ui:TextBox x:Name="TxtCheckpointMessage" PlaceholderText="Checkpoint label (e.g. 'Stable 45fps load order')" />
+            </DockPanel>
+        </Border>
+
+        <!-- Timeline + Diff / Revert -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ColHistory" Width="310" MinWidth="210" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="260" />
+            </Grid.ColumnDefinitions>
+
+            <!-- History List -->
+            <ListBox x:Name="LstCheckpoints"
+                     Grid.Column="0"
+                     Style="{StaticResource SkylightListBox}"
+                     SelectionChanged="OnCheckpointSelected">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="6,5">
+                            <DockPanel>
+                                <Border Background="{DynamicResource SkylightSelectionBrush}" CornerRadius="4" Padding="6,1" DockPanel.Dock="Left" Margin="0,0,6,0">
+                                    <TextBlock Text="{Binding ShortHash}" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource SkylightCodeForegroundBrush}" />
+                                </Border>
+                                <Border Background="{Binding KindBackground}" CornerRadius="4" Padding="6,1" DockPanel.Dock="Left" Margin="0,0,6,0">
+                                    <TextBlock Text="{Binding KindLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding KindForeground}" />
+                                </Border>
+                                <TextBlock Text="{Binding TimestampDisplay}" FontSize="11" Foreground="{DynamicResource SkylightTextSecondaryBrush}" HorizontalAlignment="Right" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding Message}" FontWeight="Medium" Foreground="{DynamicResource SkylightTextPrimaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <GridSplitter Grid.Column="1" Style="{StaticResource SkylightSplitterVertical}" />
+
+            <!-- Diff & Revert Inspector -->
+            <Border Grid.Column="2" Style="{StaticResource SkylightCardBorder}" Padding="14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="140" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                        <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <CheckBox x:Name="ChkDeployOnRevert" Content="Deploy after revert" IsChecked="True" VerticalAlignment="Center" Margin="0,2,8,2" />
+                            <ui:Button x:Name="BtnRevert" Appearance="Primary" Content="Revert" Icon="{ui:SymbolIcon History24}" Click="OnRevertClick" IsEnabled="False" Margin="0,2,0,2" />
+                        </WrapPanel>
+                        <StackPanel>
+                            <TextBlock x:Name="TxtDiffTitle" Style="{StaticResource SkylightSectionTitle}" Text="Select a checkpoint" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="TxtDiffSubtitle" Style="{StaticResource SkylightPageSubtitle}" Text="Inspect configuration changes and revert safely." />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <ListBox x:Name="LstSummaryChanges"
+                             Grid.Row="1"
+                             Style="{StaticResource SkylightListBox}"
+                             Background="{DynamicResource SkylightInputBrush}"
+                             Margin="0,0,0,10" />
+
+                    <TextBlock Grid.Row="2" Text="Raw Config Diff (profile.json / plugins.txt / loadorder.txt)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SkylightTextSecondaryBrush}" Margin="0,0,0,4" />
+
+                    <TextBox x:Name="TxtRawDiff"
+                             Grid.Row="3"
+                             Style="{StaticResource SkylightCodeTextBox}" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

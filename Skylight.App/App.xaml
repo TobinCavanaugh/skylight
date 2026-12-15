@@ -1,0 +1,198 @@
+﻿<Application x:Class="Skylight.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Dark" />
+                <ui:ControlsDictionary />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Semantic Theme Brushes (updated dynamically by ThemeManager) -->
+            <SolidColorBrush x:Key="SkylightSurfaceBrush" Color="#0E131B" />
+            <SolidColorBrush x:Key="SkylightRailBrush" Color="#141B26" />
+            <SolidColorBrush x:Key="SkylightCardBrush" Color="#18202D" />
+            <SolidColorBrush x:Key="SkylightHeaderBrush" Color="#1F2938" />
+            <SolidColorBrush x:Key="SkylightRowAltBrush" Color="#131924" />
+            <SolidColorBrush x:Key="SkylightHoverBrush" Color="#242F42" />
+            <SolidColorBrush x:Key="SkylightSelectionBrush" Color="#2D4776" />
+            <SolidColorBrush x:Key="SkylightBorderBrush" Color="#2C394E" />
+            <SolidColorBrush x:Key="SkylightSubtleBorderBrush" Color="#1E2838" />
+            <SolidColorBrush x:Key="SkylightInputBrush" Color="#131923" />
+            <SolidColorBrush x:Key="SkylightConsoleBrush" Color="#0B0F16" />
+            <SolidColorBrush x:Key="SkylightTextPrimaryBrush" Color="#E8EEF7" />
+            <SolidColorBrush x:Key="SkylightTextSecondaryBrush" Color="#9AA8BE" />
+            <SolidColorBrush x:Key="SkylightCodeForegroundBrush" Color="#A5D8FF" />
+            <SolidColorBrush x:Key="SkylightAccentBrush" Color="#3B82F6" />
+            <SolidColorBrush x:Key="SkylightWinBrush" Color="#4ADE80" />
+            <SolidColorBrush x:Key="SkylightLossBrush" Color="#FB7185" />
+            <SolidColorBrush x:Key="SkylightWarningBrush" Color="#FBBF24" />
+            <SolidColorBrush x:Key="SkylightBarTrackBrush" Color="#1F2937" />
+            <SolidColorBrush x:Key="SkylightReadyBrush" Color="#22C55E" />
+            <SolidColorBrush x:Key="SkylightDeployBrush" Color="#F97316" />
+            <SolidColorBrush x:Key="SkylightDownloadBrush" Color="#3B82F6" />
+            <SolidColorBrush x:Key="SkylightLegendWinBgBrush" Color="#1B4D2E" />
+            <SolidColorBrush x:Key="SkylightLegendWinFgBrush" Color="#8CE99A" />
+            <SolidColorBrush x:Key="SkylightLegendMixBgBrush" Color="#5C4410" />
+            <SolidColorBrush x:Key="SkylightLegendMixFgBrush" Color="#FFE066" />
+            <SolidColorBrush x:Key="SkylightLegendLossBgBrush" Color="#5C1D24" />
+            <SolidColorBrush x:Key="SkylightLegendLossFgBrush" Color="#FFA8B2" />
+
+            <!-- Shared Typography & Container Styles -->
+            <Style x:Key="SkylightPageTitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{DynamicResource SkylightTextPrimaryBrush}" />
+            </Style>
+
+            <Style x:Key="SkylightPageSubtitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="{DynamicResource SkylightTextSecondaryBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="SkylightSectionTitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{DynamicResource SkylightTextPrimaryBrush}" />
+            </Style>
+
+            <Style x:Key="SkylightCardBorder" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource SkylightCardBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource SkylightBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="14" />
+            </Style>
+
+            <Style x:Key="SkylightPillBadge" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource SkylightHeaderBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource SkylightBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="9,3" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="SkylightListBox" TargetType="ListBox">
+                <Setter Property="Background" Value="{DynamicResource SkylightCardBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource SkylightTextPrimaryBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource SkylightBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            </Style>
+
+            <Style x:Key="SkylightCodeTextBox" TargetType="TextBox">
+                <Setter Property="IsReadOnly" Value="True" />
+                <Setter Property="FontFamily" Value="Consolas" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="AcceptsReturn" Value="True" />
+                <Setter Property="Padding" Value="10" />
+                <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+                <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+                <Setter Property="Background" Value="{DynamicResource SkylightConsoleBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource SkylightCodeForegroundBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource SkylightBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+            </Style>
+
+            <Style x:Key="SkylightSplitterVertical" TargetType="GridSplitter">
+                <Setter Property="Width" Value="8" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Cursor" Value="SizeWE" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="GridSplitter">
+                            <Grid Background="Transparent">
+                                <Border Width="2" Height="36" CornerRadius="1" Background="{DynamicResource SkylightBorderBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Theme-Aware Windows 11 DataGrid Styling -->
+            <Style TargetType="DataGrid">
+                <Setter Property="Background" Value="{DynamicResource SkylightCardBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource SkylightTextPrimaryBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource SkylightBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="RowBackground" Value="{DynamicResource SkylightCardBrush}" />
+                <Setter Property="AlternatingRowBackground" Value="{DynamicResource SkylightRowAltBrush}" />
+                <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource SkylightSubtleBorderBrush}" />
+                <Setter Property="VerticalGridLinesBrush" Value="Transparent" />
+                <Setter Property="HeadersVisibility" Value="Column" />
+                <Setter Property="GridLinesVisibility" Value="Horizontal" />
+                <Setter Property="RowHeight" Value="36" />
+                <Setter Property="SelectionUnit" Value="FullRow" />
+                <Setter Property="EnableRowVirtualization" Value="True" />
+                <Setter Property="CanUserResizeRows" Value="False" />
+            </Style>
+
+            <Style TargetType="DataGridColumnHeader">
+                <Setter Property="Background" Value="{DynamicResource SkylightHeaderBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource SkylightTextSecondaryBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontSize" Value="11.5" />
+                <Setter Property="Padding" Value="10,7" />
+                <Setter Property="BorderBrush" Value="{DynamicResource SkylightBorderBrush}" />
+                <Setter Property="BorderThickness" Value="0,0,0,1" />
+            </Style>
+
+            <Style TargetType="DataGridRow">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{DynamicResource SkylightTextPrimaryBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource SkylightHoverBrush}" />
+                    </Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource SkylightSelectionBrush}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style TargetType="DataGridCell">
+                <Setter Property="Padding" Value="8,4" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="DataGridCell">
+                            <Border Padding="{TemplateBinding Padding}" Background="Transparent">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource SkylightTextPrimaryBrush}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="SkylightCheckboxCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="SkylightCompactCheckBoxStyle" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

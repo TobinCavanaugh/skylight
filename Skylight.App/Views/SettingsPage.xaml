@@ -1,0 +1,142 @@
+<UserControl x:Class="Skylight.App.Views.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <ScrollViewer Margin="16,14,16,14" VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="960" HorizontalAlignment="Left">
+            <!-- Header -->
+            <DockPanel Margin="0,0,0,12">
+                <ui:Button DockPanel.Dock="Right" Appearance="Primary" Content="Save Settings" Icon="{ui:SymbolIcon Save24}" Click="OnSaveClick" VerticalAlignment="Center" Margin="12,0,0,0" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SkylightPageTitle}" Text="Settings, Themes &amp; MCP" />
+                    <TextBlock Style="{StaticResource SkylightPageSubtitle}" Margin="0,2,0,0" Text="Customize appearance, Skyrim paths, Nexus Mods integration, and Model Context Protocol configuration." />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Appearance & Theme Card -->
+            <Border Style="{StaticResource SkylightCardBorder}" Margin="0,0,0,12">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <CheckBox x:Name="ChkCompactSidebar"
+                                  DockPanel.Dock="Right"
+                                  Content="Always compact navigation rail"
+                                  Checked="OnCompactSidebarToggled"
+                                  Unchecked="OnCompactSidebarToggled"
+                                  VerticalAlignment="Center" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource SkylightSectionTitle}" Text="Appearance &amp; Color Theme" />
+                            <TextBlock Style="{StaticResource SkylightPageSubtitle}" Text="Applies immediately across all panels, tables, and dialogs." />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <WrapPanel x:Name="PanelThemeCards" Orientation="Horizontal" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Game & Folder Paths -->
+            <Border Style="{StaticResource SkylightCardBorder}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SkylightSectionTitle}" Text="Skyrim &amp; Tool Paths" Margin="0,0,0,10" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Skyrim SE Folder" Foreground="{DynamicResource SkylightTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,8" />
+                        <ui:TextBox x:Name="TxtGamePath" Grid.Row="0" Grid.Column="1" Margin="0,0,8,8" />
+                        <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Margin="0,0,0,8">
+                            <ui:Button Content="Detect" Click="OnAutoDetectGameClick" Margin="0,0,4,0" />
+                            <ui:Button Content="Browse" Click="OnBrowseGameClick" />
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Mod Staging" Foreground="{DynamicResource SkylightTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,8" />
+                        <ui:TextBox x:Name="TxtStagingPath" Grid.Row="1" Grid.Column="1" Margin="0,0,8,8" />
+                        <ui:Button Grid.Row="1" Grid.Column="2" Content="Browse" Click="OnBrowseStagingClick" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Downloads" Foreground="{DynamicResource SkylightTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,8" />
+                        <ui:TextBox x:Name="TxtDownloadsPath" Grid.Row="2" Grid.Column="1" Margin="0,0,8,8" />
+                        <ui:Button Grid.Row="2" Grid.Column="2" Content="Browse" Click="OnBrowseDownloadsClick" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="AppData (plugins.txt)" Foreground="{DynamicResource SkylightTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,8" />
+                        <ui:TextBox x:Name="TxtAppDataPath" Grid.Row="3" Grid.Column="1" Margin="0,0,8,8" />
+                        <ui:Button Grid.Row="3" Grid.Column="2" Content="Browse" Click="OnBrowseAppDataClick" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="My Games (SKSE)" Foreground="{DynamicResource SkylightTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,8" />
+                        <ui:TextBox x:Name="TxtMyGamesPath" Grid.Row="4" Grid.Column="1" Margin="0,0,8,8" />
+                        <ui:Button Grid.Row="4" Grid.Column="2" Content="Browse" Click="OnBrowseMyGamesClick" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="LOOT Executable" Foreground="{DynamicResource SkylightTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,8" />
+                        <ui:TextBox x:Name="TxtLootExe" Grid.Row="5" Grid.Column="1" Margin="0,0,8,8" />
+                        <ui:Button Grid.Row="5" Grid.Column="2" Content="Browse" Click="OnBrowseLootExeClick" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="Deploy Method" Foreground="{DynamicResource SkylightTextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <WrapPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal">
+                            <ComboBox x:Name="CmbDeployMethod" Width="210" Margin="0,0,8,4">
+                                <ComboBoxItem Content="Hardlink (Instant, Zero-Copy)" />
+                                <ComboBoxItem Content="Copy (Cross-Drive Compatible)" />
+                            </ComboBox>
+                            <ui:Button Content="Launch Executables..." Icon="{ui:SymbolIcon Rocket24}" Click="OnConfigureLaunchTargetsClick" Margin="0,0,0,4" />
+                        </WrapPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Nexus Mods API & NXM -->
+            <Border Style="{StaticResource SkylightCardBorder}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource SkylightSectionTitle}" Text="Nexus Mods Integration" Margin="0,0,0,8" />
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="API Key" Width="70" Foreground="{DynamicResource SkylightTextSecondaryBrush}" VerticalAlignment="Center" DockPanel.Dock="Left" />
+                        <ui:Button Content="Validate &amp; Save" Appearance="Primary" Click="OnValidateNexusKeyClick" DockPanel.Dock="Right" Margin="8,0,0,0" />
+                        <PasswordBox x:Name="PwdNexusKey"
+                                     Height="34"
+                                     Padding="10,6"
+                                     VerticalContentAlignment="Center"
+                                     Background="{DynamicResource SkylightInputBrush}"
+                                     Foreground="{DynamicResource SkylightTextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource SkylightBorderBrush}"
+                                     BorderThickness="1"
+                                     ToolTip="Paste your Nexus Mods Personal API Key" />
+                    </DockPanel>
+                    <WrapPanel Orientation="Horizontal">
+                        <ui:Button Content="Register nxm:// Protocol" Icon="{ui:SymbolIcon Link24}" Click="OnRegisterNxmClick" Margin="0,0,12,4" />
+                        <TextBlock x:Name="TxtNexusStatus" VerticalAlignment="Center" Foreground="{DynamicResource SkylightTextSecondaryBrush}" TextWrapping="Wrap" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- MCP Server Panel -->
+            <Border Style="{StaticResource SkylightCardBorder}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <ui:Button Content="Copy JSON" Icon="{ui:SymbolIcon Copy24}" Click="OnCopyMcpConfigClick" Margin="0,0,6,0" />
+                            <ui:Button Appearance="Primary" Content="Test MCP" Icon="{ui:SymbolIcon CheckmarkCircle24}" Click="OnTestMcpClick" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource SkylightSectionTitle}" Text="MCP Server (Model Context Protocol)" />
+                            <TextBlock Style="{StaticResource SkylightPageSubtitle}" Text="Connect AI clients to inspect conflicts, sort with LOOT, optimize INIs, and read SKSE logs." />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <TextBox x:Name="TxtMcpConfig"
+                             Height="135"
+                             Style="{StaticResource SkylightCodeTextBox}" />
+                    <TextBlock x:Name="TxtMcpStatus" Margin="0,8,0,0" FontSize="12" Foreground="{DynamicResource SkylightTextSecondaryBrush}" Text="Ready." TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

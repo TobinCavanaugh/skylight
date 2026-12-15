@@ -1,0 +1,279 @@
+﻿<ui:FluentWindow x:Class="Skylight.App.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="Skylight — Skyrim Mod Manager"
+                 Width="1280"
+                 Height="800"
+                 MinWidth="680"
+                 MinHeight="480"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica"
+                 Background="{DynamicResource SkylightSurfaceBrush}"
+                 Foreground="{DynamicResource SkylightTextPrimaryBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="RootTitleBar"
+                     Grid.Row="0"
+                     Title="Skylight — Skyrim Mod Manager"
+                     ShowMaximize="True"
+                     ShowMinimize="True" />
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ColSidebar" Width="220" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Responsive Windows 11 Left Rail -->
+            <Border x:Name="RailContainer"
+                    Grid.Column="0"
+                    Background="{DynamicResource SkylightRailBrush}"
+                    BorderBrush="{DynamicResource SkylightBorderBrush}"
+                    BorderThickness="0,0,1,0"
+                    Padding="8,10">
+                <DockPanel>
+                    <!-- Top-Left Quick Launch + Rail Toggle -->
+                    <Border DockPanel.Dock="Top"
+                            Background="{DynamicResource SkylightCardBrush}"
+                            BorderBrush="{DynamicResource SkylightBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="8"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <ui:Button x:Name="BtnToggleRail"
+                                           DockPanel.Dock="Right"
+                                           Padding="5,3"
+                                           Margin="4,0,0,0"
+                                           ToolTip="Collapse or expand navigation rail"
+                                           Icon="{ui:SymbolIcon Navigation20}"
+                                           Click="OnToggleRailClick" />
+                                <ui:Button x:Name="BtnLaunchSettings"
+                                           DockPanel.Dock="Right"
+                                           Padding="5,3"
+                                           ToolTip="Configure launch executables (SKSE, Skyrim, SSEEdit, etc.)"
+                                           Icon="{ui:SymbolIcon Settings20}"
+                                           Click="OnConfigureLaunchClick" />
+                                <TextBlock x:Name="TxtQuickLaunchHeader"
+                                           Text="QUICK LAUNCH"
+                                           FontSize="10.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource SkylightTextSecondaryBrush}"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <StackPanel x:Name="PanelLaunchButtons" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Bottom Status & Quick Theme -->
+                    <StackPanel DockPanel.Dock="Bottom" Margin="2,8,2,2">
+                        <ui:Button x:Name="BtnSidebarQueueAlert"
+                                   Appearance="Primary"
+                                   Visibility="Collapsed"
+                                   HorizontalAlignment="Stretch"
+                                   Margin="0,0,0,6"
+                                   Padding="8,5"
+                                   FontSize="11.5"
+                                   Icon="{ui:SymbolIcon CloudArrowDown24}"
+                                   Content="1 download queued"
+                                   Click="OnSidebarQueueAlertClick" />
+
+                        <ui:Button x:Name="BtnCycleTheme"
+                                   HorizontalAlignment="Stretch"
+                                   HorizontalContentAlignment="Left"
+                                   Padding="8,6"
+                                   Margin="0,0,0,6"
+                                   FontSize="11.5"
+                                   Icon="{ui:SymbolIcon Color24}"
+                                   Content="Theme: Midnight"
+                                   ToolTip="Switch color theme (configure all themes in Settings)"
+                                   Click="OnCycleThemeClick" />
+
+                        <StackPanel x:Name="PanelSidebarStats" Margin="4,0,4,0">
+                            <TextBlock x:Name="TxtSidebarGame"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource SkylightTextSecondaryBrush}"
+                                       Text="Skyrim SE: Checking..."
+                                       TextWrapping="Wrap" />
+                            <TextBlock x:Name="TxtSidebarStats"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource SkylightTextSecondaryBrush}"
+                                       Opacity="0.85"
+                                       Margin="0,2,0,0"
+                                       Text="0 mods • 0 conflicts"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Scrollable Navigation Links -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ListBox x:Name="NavList"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 HorizontalContentAlignment="Stretch"
+                                 SelectionChanged="OnNavSelectionChanged">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="9,8" />
+                                    <Setter Property="Margin" Value="0,2" />
+                                    <Setter Property="Cursor" Value="Hand" />
+                                    <Setter Property="Foreground" Value="{DynamicResource SkylightTextPrimaryBrush}" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bd"
+                                                        Background="Transparent"
+                                                        CornerRadius="6"
+                                                        Padding="{TemplateBinding Padding}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border x:Name="AccentPill"
+                                                                Grid.Column="0"
+                                                                Width="3"
+                                                                Height="16"
+                                                                CornerRadius="1.5"
+                                                                Margin="-4,0,7,0"
+                                                                Background="{DynamicResource SkylightAccentBrush}"
+                                                                Visibility="Collapsed"
+                                                                VerticalAlignment="Center" />
+                                                        <ContentPresenter Grid.Column="1" />
+                                                    </Grid>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SkylightHoverBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SkylightSelectionBrush}" />
+                                                        <Setter TargetName="AccentPill" Property="Visibility" Value="Visible" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBoxItem Tag="mods" IsSelected="True" ToolTip="Mods &amp; Priority">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="AppsList24" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLblMods" Text="Mods" VerticalAlignment="Center" FontWeight="Medium" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="graph" ToolTip="Visual Override Graph">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Flow24" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLblGraph" Text="Override Graph" VerticalAlignment="Center" FontWeight="Medium" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="plugins" ToolTip="Plugins &amp; LOOT Load Order">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="ArrowSort24" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLblPlugins" Text="Plugins &amp; LOOT" VerticalAlignment="Center" FontWeight="Medium" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="checkpoints" ToolTip="Config Checkpoints (Git)">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="History24" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLblCheckpoints" Text="Checkpoints" VerticalAlignment="Center" FontWeight="Medium" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="logs" ToolTip="Logs &amp; Crash Diagnostics">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="DocumentText24" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLblLogs" Text="Logs &amp; Crashes" VerticalAlignment="Center" FontWeight="Medium" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="nexus" ToolTip="Nexus Mods &amp; Queue">
+                                <DockPanel LastChildFill="True">
+                                    <Border x:Name="BadgeNexusQueue"
+                                            DockPanel.Dock="Right"
+                                            Background="{DynamicResource SkylightDownloadBrush}"
+                                            CornerRadius="10"
+                                            MinWidth="20"
+                                            Height="20"
+                                            Padding="6,0"
+                                            Margin="6,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Visibility="Collapsed">
+                                        <TextBlock x:Name="TxtNexusQueueBadge"
+                                                   Text="0"
+                                                   FontSize="11"
+                                                   FontWeight="Bold"
+                                                   Foreground="White"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="CloudArrowDown24" Margin="0,0,10,0" />
+                                        <TextBlock x:Name="NavLblNexus" Text="Nexus Mods" VerticalAlignment="Center" FontWeight="Medium" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="import" ToolTip="Import / Export Profiles">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="ArrowSwap24" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLblImport" Text="Import / Export" VerticalAlignment="Center" FontWeight="Medium" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem Tag="settings" ToolTip="Themes, MCP &amp; Settings">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Settings24" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="NavLblSettings" Text="Settings &amp; Themes" VerticalAlignment="Center" FontWeight="Medium" />
+                                </StackPanel>
+                            </ListBoxItem>
+                        </ListBox>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- Active View Host -->
+            <Border Grid.Column="1" Background="{DynamicResource SkylightSurfaceBrush}">
+                <ContentPresenter x:Name="PageHost" />
+            </Border>
+        </Grid>
+
+        <!-- Global Bottom Activity Bar (Full Green = Ready, Orange = Deploying, Blue = Downloading) -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource SkylightRailBrush}"
+                BorderBrush="{DynamicResource SkylightBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,6,14,8">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,4">
+                    <TextBlock x:Name="TxtGlobalActivityPercent"
+                               DockPanel.Dock="Right"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource SkylightReadyBrush}"
+                               Text="Ready" />
+                    <TextBlock x:Name="TxtGlobalActivity"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource SkylightTextPrimaryBrush}"
+                               Opacity="0.9"
+                               Text="Ready."
+                               TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <ProgressBar x:Name="GlobalActivityBar"
+                             Height="8"
+                             Minimum="0"
+                             Maximum="100"
+                             Value="100"
+                             Background="{DynamicResource SkylightBarTrackBrush}"
+                             Foreground="{DynamicResource SkylightReadyBrush}"
+                             BorderThickness="0" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

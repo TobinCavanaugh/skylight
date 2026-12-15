@@ -1,0 +1,86 @@
+<UserControl x:Class="Skylight.App.Views.LogsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             SizeChanged="OnPageSizeChanged">
+    <Grid Margin="16,14,16,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                <ui:Button Content="Refresh" Icon="{ui:SymbolIcon ArrowClockwise24}" Click="OnRefreshClick" Margin="0,2,6,2" />
+                <ui:Button Content="Open Folder" Icon="{ui:SymbolIcon FolderOpen24}" Click="OnOpenFolderClick" Margin="0,2,0,2" />
+            </WrapPanel>
+            <StackPanel>
+                <TextBlock Style="{StaticResource SkylightPageTitle}" Text="Logs &amp; Crash Diagnostics" />
+                <TextBlock Style="{StaticResource SkylightPageSubtitle}" Margin="0,2,0,0" Text="SKSE64, Papyrus script logs, CrashLogger dumps, and Skylight audit trail." />
+            </StackPanel>
+        </DockPanel>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ColLogFiles" Width="260" MinWidth="170" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="260" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Log files list -->
+            <ListBox x:Name="LstLogFiles"
+                     Grid.Column="0"
+                     Style="{StaticResource SkylightListBox}"
+                     SelectionChanged="OnLogSelected">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="4,4">
+                            <DockPanel>
+                                <Border Background="{DynamicResource SkylightSelectionBrush}" CornerRadius="4" Padding="6,1" DockPanel.Dock="Left" Margin="0,0,6,0">
+                                    <TextBlock Text="{Binding Category}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource SkylightCodeForegroundBrush}" />
+                                </Border>
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource SkylightTextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <TextBlock Margin="0,3,0,0" FontSize="11" Foreground="{DynamicResource SkylightTextSecondaryBrush}" Text="{Binding Summary}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <GridSplitter Grid.Column="1" Style="{StaticResource SkylightSplitterVertical}" />
+
+            <!-- Log viewer -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <WrapPanel Grid.Row="0" Margin="0,0,0,8" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ui:TextBox x:Name="TxtSearch" Width="210" PlaceholderText="Filter log lines..." TextChanged="OnFilterChanged" Margin="0,2,6,2" />
+                    <ComboBox x:Name="CmbSeverity" Width="120" SelectedIndex="0" SelectionChanged="OnSeverityChanged" Margin="0,2,6,2">
+                        <ComboBoxItem Content="All" />
+                        <ComboBoxItem Content="Error" />
+                        <ComboBoxItem Content="Warning" />
+                        <ComboBoxItem Content="Info" />
+                    </ComboBox>
+                    <ui:Button Content="Copy Visible" Icon="{ui:SymbolIcon Copy24}" Click="OnCopyVisibleClick" Margin="0,2,0,2" />
+                </WrapPanel>
+
+                <ListBox x:Name="LstLogLines"
+                         Grid.Row="1"
+                         FontFamily="Consolas"
+                         FontSize="12"
+                         Background="{DynamicResource SkylightConsoleBrush}"
+                         BorderBrush="{DynamicResource SkylightBorderBrush}"
+                         BorderThickness="1">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Formatted}" Foreground="{Binding ColorBrush}" TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>
