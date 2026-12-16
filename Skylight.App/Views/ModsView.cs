@@ -420,20 +420,23 @@ public sealed class ModsView : Cell<GooUiContext>
             ? $"{rows.Count} shown ({enabledCount}/{ctrl.State.Mods.Count} active) • {ctrl.Graph.Conflicts.Count} conflicts • {ctrl.Checkpoints.Count} checkpoints"
             : _statusText;
 
+        bool pendingDeploy = ctrl.HasPendingDeploymentChanges;
         var rootChildren = new List<Blob>
         {
             SkylightUi.PageHeader(
                 p,
                 "Mods",
                 "Right-click any column header to show/hide columns • Drag dividers to resize • Right-click any mod row for actions.",
-                $"{enabledCount}/{ctrl.State.Mods.Count} active • {ctrl.Graph.Conflicts.Count} conflicts",
+                $"{enabledCount}/{ctrl.State.Mods.Count} active • {ctrl.Graph.Conflicts.Count} conflicts" + (pendingDeploy ? " • Deploy needed" : ""),
                 SkylightUi.Tip(
-                    new ActionButton("Deploy", (Action)(() => _ = DeployAsync()), ButtonVariant.Primary)
+                    new ActionButton(pendingDeploy ? "Deploy •" : "Deploy", (Action)(() => _ = DeployAsync()), ButtonVariant.Primary)
                     {
                         Leading = SkylightIcons.Play(p.OnAccent, 12),
                         Disabled = _busy
                     },
-                    $"Hardlink/copy enabled mods & write plugins.txt for profile '{ctrl.State.ActiveProfileName}' (auto-creates a Git checkpoint)"),
+                    pendingDeploy
+                        ? $"Pending mod/plugin changes not yet deployed for profile '{ctrl.State.ActiveProfileName}' — click to sync Skyrim Data"
+                        : $"Hardlink/copy enabled mods & write plugins.txt for profile '{ctrl.State.ActiveProfileName}' (auto-creates a Git checkpoint)"),
                 SkylightUi.Tip(
                     new ActionButton("Purge", (Action)(() => _ = PurgeAsync()), ButtonVariant.Outline)
                     {
@@ -506,11 +509,11 @@ public sealed class ModsView : Cell<GooUiContext>
                                 "Reorder mod priorities to group mods together by category & color"),
                             SkylightUi.Divider(p),
                             SkylightUi.Tip(
-                                new IconButton { Icon = SkylightIcons.ArrowUp(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Move Up", Disabled = selectedMod == null, OnClick = (Action)(() => _ = MoveModAsync(selectedMod, -1)) },
-                                "Move selected mod higher in the list (Ctrl+Up)"),
+                                new IconButton { Icon = SkylightIcons.ArrowUp(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Move Up", Disabled = selectedMod == null && _selectedModIds.Count == 0, OnClick = (Action)(() => _ = MoveBatchOrSingleAsync(selectedMod, -1)) },
+                                "Move selected mod(s) higher in the list (Ctrl+Up)"),
                             SkylightUi.Tip(
-                                new IconButton { Icon = SkylightIcons.ArrowDown(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Move Down", Disabled = selectedMod == null, OnClick = (Action)(() => _ = MoveModAsync(selectedMod, +1)) },
-                                "Move selected mod lower in the list (Ctrl+Down)"),
+                                new IconButton { Icon = SkylightIcons.ArrowDown(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Move Down", Disabled = selectedMod == null && _selectedModIds.Count == 0, OnClick = (Action)(() => _ = MoveBatchOrSingleAsync(selectedMod, +1)) },
+                                "Move selected mod(s) lower in the list (Ctrl+Down)"),
                             SkylightUi.Tip(
                                 new IconButton { Icon = SkylightIcons.Folder(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Open Folder", Disabled = selectedMod == null, OnClick = (Action)(() => OpenFolder(selectedMod)) },
                                 "Open selected mod's staging folder in Windows Explorer"),
@@ -793,10 +796,10 @@ public sealed class ModsView : Cell<GooUiContext>
                     _ = ToggleShowCategoriesAsync(!Props.Controller.State.Settings.ShowModCategories);
                     return true;
                 case Key.Up:
-                    _ = MoveModAsync(ResolveTargetMods(null).FirstOrDefault(), -1);
+                    _ = MoveBatchOrSingleAsync(null, -1);
                     return true;
                 case Key.Down:
-                    _ = MoveModAsync(ResolveTargetMods(null).FirstOrDefault(), +1);
+                    _ = MoveBatchOrSingleAsync(null, +1);
                     return true;
             }
         }
@@ -947,16 +950,38 @@ public sealed class ModsView : Cell<GooUiContext>
         }
 
         items.Add(new() { Id = "cat-menu", Label = $"Set Category / Color{suffix}", Children = catChildren });
+        items.Add(new("edit-meta", "Edit Name & Notes...", (Action)(() => { ui.EditingModDetails = mod; ui.NotifyChanged(); })));
         items.Add(new("inspect", "Inspect Overrides in Graph", (Action)(() => ui.InspectModInGraph(mod.Name))));
         items.Add(MenuItem.Divider("div1"));
-        items.Add(new MenuItem { Id = "up", Label = "Move Priority Up", Shortcut = "Ctrl+Up", OnClick = (Action)(() => _ = MoveModAsync(mod, -1)) });
-        items.Add(new MenuItem { Id = "down", Label = "Move Priority Down", Shortcut = "Ctrl+Down", OnClick = (Action)(() => _ = MoveModAsync(mod, +1)) });
+        items.Add(new MenuItem { Id = "up", Label = $"Move Priority Up{suffix}", Shortcut = "Ctrl+Up", OnClick = (Action)(() => _ = MoveBatchOrSingleAsync(mod, -1)) });
+        items.Add(new MenuItem { Id = "down", Label = $"Move Priority Down{suffix}", Shortcut = "Ctrl+Down", OnClick = (Action)(() => _ = MoveBatchOrSingleAsync(mod, +1)) });
+        items.Add(new("top", $"Move to Top (Priority 0){suffix}", (Action)(() => _ = Props.Controller.MoveModsToEdgeAsync(targets, toTop: true))));
+        items.Add(new("bottom", $"Move to Bottom (Wins All){suffix}", (Action)(() => _ = Props.Controller.MoveModsToEdgeAsync(targets, toTop: false))));
         items.Add(new("reinstall", "Reinstall Mod...", (Action)(() => _ = ReinstallModAsync(mod))));
         items.Add(new("folder", "Open Mod Folder", (Action)(() => OpenFolder(mod))));
+        if (mod.NexusModId is > 0)
+        {
+            items.Add(new("nexus-web", $"Open on Nexus Mods (#{mod.NexusModId})", (Action)(() => OpenNexusPage(mod.NexusModId.Value))));
+        }
         items.Add(MenuItem.Divider("div2"));
         items.Add(new MenuItem { Id = "remove", Label = $"Remove from List{suffix}", Shortcut = "Del", OnClick = (Action)(() => _ = RemoveSelectedOrSingleAsync(mod, false)) });
         items.Add(new("delete", $"Uninstall & Delete Files{suffix}", (Action)(() => _ = RemoveSelectedOrSingleAsync(mod, true))));
         return items;
+    }
+
+    private async Task MoveBatchOrSingleAsync(ModEntry? fallbackMod, int delta)
+    {
+        var targets = ResolveTargetMods(fallbackMod);
+        if (targets.Count == 1)
+            await Props.Controller.MoveModPriorityAsync(targets[0], delta);
+        else if (targets.Count > 1)
+            await Props.Controller.MoveModsBatchAsync(targets, delta);
+    }
+
+    private void OpenNexusPage(long nexusModId)
+    {
+        var url = $"https://www.nexusmods.com/{Props.Controller.State.Settings.GameDomain}/mods/{nexusModId}";
+        Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
     }
 
     private async Task SetCategoryBatchAsync(List<ModEntry> targets, string categoryName, string? colorHex)

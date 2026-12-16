@@ -9,6 +9,15 @@ using Skylight.Core.Models;
 
 namespace Skylight.Core.Services;
 
+public sealed record PluginSlotSummary(
+    int RegularActiveCount,
+    int LightActiveCount,
+    int TotalActiveCount,
+    int MissingMastersPluginsCount,
+    bool IsOverRegularSlotLimit,
+    bool IsOverLightSlotLimit,
+    Dictionary<string, string> SlotLabels);
+
 public sealed class LootService
 {
     private static readonly string[] CanonicalBaseOrder =
@@ -505,5 +514,50 @@ public sealed class LootService
         if (t.Length >= 2 && ((t[0] == '\'' && t[^1] == '\'') || (t[0] == '"' && t[^1] == '"')))
             return t[1..^1];
         return t;
+    }
+
+    /// <summary>
+    /// Computes authentic Skyrim SE plugin form-ID slots: regular ESM/ESP plugins occupy 00..FD (254 slots),
+    /// while ESL-flagged plugins share the FE table (FE 000..FE FFF, 4096 slots).
+    /// </summary>
+    public static PluginSlotSummary ComputePluginSlots(IEnumerable<PluginEntry> plugins)
+    {
+        var ordered = plugins.OrderBy(p => p.LoadOrder).ToList();
+        var labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        int regularIdx = 0;
+        int lightIdx = 0;
+        int missingMastersCount = 0;
+
+        foreach (var p in ordered)
+        {
+            if (p.Enabled && p.MissingMasters.Count > 0)
+                missingMastersCount++;
+
+            if (!p.Enabled)
+            {
+                labels[p.FileName] = "-";
+                continue;
+            }
+
+            if (p.IsLight)
+            {
+                labels[p.FileName] = lightIdx < 4096 ? $"FE {lightIdx:X3}" : "OVER!";
+                lightIdx++;
+            }
+            else
+            {
+                labels[p.FileName] = regularIdx < 254 ? $"{regularIdx:X2}" : "OVER!";
+                regularIdx++;
+            }
+        }
+
+        return new PluginSlotSummary(
+            RegularActiveCount: regularIdx,
+            LightActiveCount: lightIdx,
+            TotalActiveCount: regularIdx + lightIdx,
+            MissingMastersPluginsCount: missingMastersCount,
+            IsOverRegularSlotLimit: regularIdx > 254,
+            IsOverLightSlotLimit: lightIdx > 4096,
+            SlotLabels: labels);
     }
 }

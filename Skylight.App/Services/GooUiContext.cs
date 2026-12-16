@@ -44,6 +44,7 @@ public sealed class GooUiContext
     public bool CategoryEditorOpen { get; set; }
     public bool ProfileManagerOpen { get; set; }
     public bool ColumnManagerOpen { get; set; }
+    public ModEntry? EditingModDetails { get; set; }
     public bool FomodModalOpen { get; private set; }
     public bool IsBusyDeployingOrLaunching { get; set; }
     public FomodPackage? ActiveFomodPackage { get; private set; }
@@ -114,9 +115,15 @@ public sealed class GooUiContext
                 RootChanged?.Invoke();
                 return true;
             }
+            if (EditingModDetails != null)
+            {
+                EditingModDetails = null;
+                RootChanged?.Invoke();
+                return true;
+            }
         }
 
-        if (ConfirmOpen || FomodModalOpen || ProfileManagerOpen || LaunchConfigOpen || CategoryEditorOpen || ColumnManagerOpen)
+        if (ConfirmOpen || FomodModalOpen || ProfileManagerOpen || LaunchConfigOpen || CategoryEditorOpen || ColumnManagerOpen || EditingModDetails != null)
             return false;
 
         bool editingText = _mainWindow?.Focus.EditsText ?? false;

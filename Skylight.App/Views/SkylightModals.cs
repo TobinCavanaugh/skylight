@@ -1221,6 +1221,157 @@ public sealed class ColumnVisibilityModalCell : Cell<GooUiContext>
     }
 }
 
+public sealed class ModDetailsModalCell : Cell<GooUiContext>
+{
+    private string? _lastModId;
+    private string _name = string.Empty;
+    private string _version = string.Empty;
+    private string _category = "General";
+    private string _notes = string.Empty;
+
+    protected override void Mounted()
+    {
+        base.Mounted();
+        Props.MainWindow.MetricsChanged += OnMetricsChanged;
+    }
+
+    protected override void Unmounting()
+    {
+        Props.MainWindow.MetricsChanged -= OnMetricsChanged;
+        base.Unmounting();
+    }
+
+    private void OnMetricsChanged(WindowMetrics _) => Props.MainWindow.Post(Rebuild);
+
+    protected override Blob Build()
+    {
+        var ui = Props;
+        var mod = ui.EditingModDetails;
+        var p = GooThemeService.Current;
+        if (mod == null)
+            return new Container();
+
+        if (!string.Equals(_lastModId, mod.Id, StringComparison.Ordinal))
+        {
+            _lastModId = mod.Id;
+            _name = mod.Name;
+            _version = mod.Version;
+            _category = mod.Category;
+            _notes = mod.Notes ?? string.Empty;
+        }
+
+        var catItems = ui.Controller.State.Settings.Categories
+            .OrderBy(c => c.SortOrder)
+            .Select(c => new SelectionItem(c.Name, c.Name))
+            .ToList();
+
+        Blob footer = new Row
+        {
+            Gap = 8,
+            FlexWrap = FlexWrap.Wrap,
+            Width = Length.Percent(100),
+            Children =
+            [
+                SkylightUi.Spacer(),
+                new ActionButton("Save & Close", (Action)(() => _ = SaveAsync(mod)), ButtonVariant.Primary) { Density = Density.Compact },
+                new ActionButton("Cancel", (Action)CloseOnly, ButtonVariant.Outline) { Density = Density.Compact }
+            ]
+        };
+
+        return SkylightModalFrame.Build(
+            ui,
+            p,
+            $"Mod Properties — {mod.Name}",
+            520,
+            400,
+            CloseOnly,
+            (_, _, _) => new Container
+            {
+                DefaultStyle = new Style { Width = Length.Percent(100), Height = Length.Percent(100), OverflowY = Overflow.Scroll },
+                Children =
+                [
+                    new Column
+                    {
+                        Gap = 10,
+                        Width = Length.Percent(100),
+                        Children =
+                        [
+                            new TextField { Label = "Display Name", Value = _name, Density = Density.Compact, Style = new Style { Width = Length.Percent(100) }, OnChange = (Action<string>)(v => { _name = v; Rebuild(); }) },
+                            new Row
+                            {
+                                Gap = 10,
+                                Width = Length.Percent(100),
+                                FlexWrap = FlexWrap.Wrap,
+                                Children =
+                                [
+                                    new TextField { Label = "Version", Value = _version, Density = Density.Compact, Style = new Style { Flex = 1, MinWidth = 120 }, OnChange = (Action<string>)(v => { _version = v; Rebuild(); }) },
+                                    new Column
+                                    {
+                                        Gap = 4,
+                                        Flex = 1,
+                                        MinWidth = 150,
+                                        Children =
+                                        [
+                                            new Text { Content = "Category", FontSize = 12, FontWeight = 500, Color = p.TextSecondary },
+                                            new ComboBox
+                                            {
+                                                Items = catItems,
+                                                SelectedId = _category,
+                                                Density = Density.Compact,
+                                                Style = new Style { Width = Length.Percent(100) },
+                                                OnSelect = (Action<string>)(c => { _category = c; Rebuild(); })
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            new Text { Content = "Notes", FontSize = 12, FontWeight = 500, Color = p.TextSecondary },
+                            new TextArea
+                            {
+                                Value = _notes,
+                                Placeholder = "Add load order notes, compatibility reminders, or FOMOD choices...",
+                                MinimumRows = 4,
+                                Style = new Style { Width = Length.Percent(100), Height = 96 },
+                                OnChange = (Action<string>)(v => { _notes = v; Rebuild(); })
+                            },
+                            new Text
+                            {
+                                Content = $"Staging: {mod.SourcePath}",
+                                FontSize = 11,
+                                Color = p.TextSecondary,
+                                TextWrap = TextWrap.Wrap
+                            }
+                        ]
+                    }
+                ]
+            },
+            footer);
+    }
+
+    private async Task SaveAsync(ModEntry mod)
+    {
+        if (!string.IsNullOrWhiteSpace(_name))
+            mod.Name = _name.Trim();
+        if (!string.IsNullOrWhiteSpace(_version))
+            mod.Version = _version.Trim();
+        var catDef = Props.Controller.State.Settings.Categories.FirstOrDefault(c => c.Name.Equals(_category, StringComparison.OrdinalIgnoreCase));
+        mod.Category = _category;
+        if (catDef != null)
+            mod.ColorHex = catDef.ColorHex;
+        mod.Notes = string.IsNullOrWhiteSpace(_notes) ? null : _notes.Trim();
+
+        await Props.Controller.SaveOnlyAsync();
+        CloseOnly();
+        Props.ShowToast("Mod updated", $"Saved properties for '{mod.Name}'.", Tone.Success);
+    }
+
+    private void CloseOnly()
+    {
+        Props.EditingModDetails = null;
+        Props.NotifyChanged();
+    }
+}
+
 public sealed class FomodWizardModalCell : Cell<GooUiContext>
 {
     private readonly HashSet<string> _selectedPluginIds = new(StringComparer.OrdinalIgnoreCase);

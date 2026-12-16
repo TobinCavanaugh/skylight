@@ -9,10 +9,11 @@
 ## Key Features
 
 ### Mod & Deployment Management
-- **Parallel Hardlink & Copy Deployment**: Deploys mods asynchronously using NTFS hardlinks (`Hardlink`) on the same volume or multi-threaded file copies (`Copy`), cleanly purging disabled/removed files from `Data` without touching unmanaged game files.
+- **Parallel Hardlink & Copy Deployment**: Deploys mods asynchronously using NTFS hardlinks (`Hardlink`) on the same volume or multi-threaded file copies (`Copy`), cleanly purging disabled/removed files from `Data` without touching unmanaged game files. Includes dirty-state tracking so `Deploy •` highlights whenever toggles, priorities, or profiles have unapplied changes.
 - **Full FOMOD Installer Wizard**: Parses `fomod/ModuleConfig.xml` with multi-step dependency rules, plugin flags (`Recommended`, `Required`, `Optional`, `CouldBeUsable`, `NotUsable`), conditional installs, and live preview images/descriptions. Both interactive GUI and headless/MCP (`fomodSelections`) installs are supported.
-- **Categories, Color Tags & Right-Click Context Menu**: Organize mods with custom colored category badges, sort or group priorities by color, and right-click any mod to toggle, re-color, reinstall, inspect in the override graph, open its folder, or remove it cleanly.
-- **Top-Left Configurable Quick Launch**: Pin `SKSE64`, `SkyrimSE.exe`, `SSEEdit`, `BodySlide`, or any custom executable with arguments and working directory, plus live runtime reconfiguration.
+- **Profiles & Per-Profile Themes**: Switch between independent mod lists, priorities, and plugin load orders in one click while sharing Staging files cleanly; each profile remembers its own UI theme.
+- **Categories, Resizable & Hideable Columns, Shortcuts & Context Menu**: Organize mods with colored category badges, drag column headers to resize widths, right-click any column header to show/hide columns, edit mod display names & notes, and use whole-row right-click menus or keyboard shortcuts (`Ctrl+A`, `Ctrl+I`, `Ctrl+T` / `Space`, `Ctrl+O`, `Ctrl+Shift+O`, `Ctrl+Up` / `Ctrl+Down`, `Ctrl+D`).
+- **Top-Left Configurable Quick Launch + Auto-Deploy**: Pin `SKSE64`, `SkyrimSE.exe`, `SSEEdit`, `BodySlide`, or any custom executable with arguments and working directory, plus optional automatic deployment right before launching the game.
 - **Global Bottom Activity Bar**: Shows `100%` **green** when Ready, **orange** during deployment, and **blue** during Nexus downloads/installs.
 
 ### Visual Override Graph & Conflict Matrix
@@ -22,8 +23,8 @@
 ![Visual Override Graph](docs/screenshots/override-graph.png)
 
 ### Plugins & LOOT Load Order
-- Parses `.esm`, `.esp`, and `.esl` headers natively (`TesPluginParser`) to display flags, masters, and missing-master warnings.
-- Includes a built-in topological **LOOT** sorter with masterlist rule support, plus one-click launching of external `LOOT.exe` and `plugins.txt` / `loadorder.txt` writing.
+- Parses `.esm`, `.esp`, and `.esl` headers natively (`TesPluginParser`) to display flags, masters, missing-master warnings, and authentic Skyrim SE load order slots (`00`–`FD` for ESM+ESP with 254-slot overflow warning, and `FE 000`–`FE FFF` for ESL-flagged plugins).
+- Includes a built-in topological **LOOT** sorter with masterlist rule support, whole-row right-click actions, keyboard reordering (`Space`, `Ctrl+Up`/`Ctrl+Down`), plus one-click launching of external `LOOT.exe` and `plugins.txt` / `loadorder.txt` writing.
 
 ![Plugins and LOOT](docs/screenshots/plugins-loot.png)
 
@@ -39,8 +40,8 @@
 - Includes a sidebar queue badge and alert pill when downloads are pending or waiting.
 
 ### Themes & Responsive Layout
-- Five built-in Windows 11 Mica themes stored in settings and applied live across all pages and dialogs: **Midnight Slate**, **Obsidian Frost**, **Nordic Daylight** (light), **Dwemer Brass**, and **Nightingale Plum**.
-- Automatically switches to a compact icon navigation rail (`66px`) on narrow windows (`MinWidth: 680`), hides secondary table columns below `780px` / `640px`, and provides resizable `GridSplitter` dividers.
+- Five built-in themes stored per profile and applied live across all pages and modals: **Midnight Slate**, **Obsidian Frost**, **Nordic Daylight** (light), **Dwemer Brass**, and **Nightingale Plum**.
+- Automatically collapses to a compact icon navigation rail (`66px`) on narrow windows (`MinWidth: 680`), keeps modals constrained cleanly inside the viewport with `Escape` dismissal, and provides resizable `GridSplitter` dividers.
 
 ![Settings and Themes](docs/screenshots/settings-themes.png)
 
@@ -93,7 +94,7 @@ dotnet test Skylight.Tests\Skylight.Tests.csproj -c Release --no-build
 
 ## MCP Server (`Skylight.Mcp`)
 
-`Skylight.Mcp` exposes **31 JSON-RPC 2.0 tools** over standard input/output (`stdio`) so AI assistants (Antigravity, Claude Desktop, Cursor, etc.) can inspect conflicts, read SKSE logs, tune `Skyrim.ini` / `SkyrimPrefs.ini` for your hardware, queue Nexus downloads, sort with LOOT, and deploy safely with Git checkpoints.
+`Skylight.Mcp` exposes **36 JSON-RPC 2.0 tools** over standard input/output (`stdio`) so AI assistants (Antigravity, Claude Desktop, Cursor, etc.) can inspect conflicts, switch profiles & themes, diagnose startup errors, read SKSE logs, tune `Skyrim.ini` / `SkyrimPrefs.ini` for your hardware, queue Nexus downloads, sort with LOOT, and deploy safely with Git checkpoints.
 
 ### Client Configuration
 Copy the ready-made snippet from **Settings & Themes → MCP Server**, or add this to your MCP client config:
@@ -114,7 +115,7 @@ Copy the ready-made snippet from **Settings & Themes → MCP Server**, or add th
 
 > You can also set the `SKYLIGHT_STATE_PATH` environment variable instead of passing `--state`. While `Skylight.App.exe` is open, its file watcher automatically refreshes the UI whenever `Skylight.Mcp` updates `state.json`.
 
-### Available MCP Tools (31)
+### Available MCP Tools (36)
 
 | Category | Tool | Purpose |
 | :--- | :--- | :--- |
@@ -146,7 +147,12 @@ Copy the ready-made snippet from **Settings & Themes → MCP Server**, or add th
 | | `create_config_checkpoint` | Save a named Git checkpoint of the current setup. |
 | | `diff_config_checkpoint` | Show readable summary and raw Git diff for a commit. |
 | | `revert_config_checkpoint` | Revert mod list, priorities, categories, and plugin order to a checkpoint. |
-| **Profiles & Vortex** | `export_profile_json` | Export the current profile, priorities, and load order as JSON. |
+| **Profiles & Vortex** | `list_profiles` | List profiles with active flag, theme, mod/plugin counts, and timestamps. |
+| | `switch_profile` | Switch to another profile cleanly while sharing Staging files. |
+| | `create_profile` | Create (and optionally clone/switch to) a new profile with a chosen theme. |
+| | `set_profile_theme` | Set or update the UI theme for a specific or active profile. |
+| | `diagnose_setup` | Run a full health check: slots (254/4096), pending deploy, missing masters, DLL/startup crashes. |
+| | `export_profile_json` | Export the current profile, priorities, and load order as JSON. |
 | | `import_profile_json` | Import a Skylight JSON profile from file or raw JSON string. |
 | | `import_from_vortex` | Import from Vortex backups, `vortex.deployment.json`, or staging folders. |
 

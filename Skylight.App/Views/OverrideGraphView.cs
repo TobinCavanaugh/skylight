@@ -541,11 +541,35 @@ public sealed class OverrideGraphView : Cell<GooUiContext>
             new Text { Content = subtitle, FontSize = 12, Color = p.TextSecondary, TextWrap = TextWrap.Wrap }
         };
 
-        if (showActions)
+        if (_selectedEdge != null)
         {
+            var edge = _selectedEdge;
             contentChildren.Add(new Row
             {
                 Gap = 6,
+                FlexWrap = FlexWrap.Wrap,
+                Children =
+                [
+                    SkylightUi.Tip(
+                        new ActionButton($"Let {edge.LoserModName} Win", (Action)(() => _ = SwapEdgeWinnerAsync(edge)), ButtonVariant.Primary) { Density = Density.Compact },
+                        $"Move '{edge.LoserModName}' right below '{edge.WinnerModName}' in priority so it wins these conflicting files"),
+                    SkylightUi.Tip(
+                        new ActionButton("Inspect Winner", (Action)(() => { _selectedModId = edge.WinnerModId; _selectedEdge = null; Rebuild(); }), ButtonVariant.Outline) { Density = Density.Compact },
+                        $"Focus '{edge.WinnerModName}' in Override Inspector"),
+                    SkylightUi.Tip(
+                        new ActionButton("Inspect Loser", (Action)(() => { _selectedModId = edge.LoserModId; _selectedEdge = null; Rebuild(); }), ButtonVariant.Outline) { Density = Density.Compact },
+                        $"Focus '{edge.LoserModName}' in Override Inspector")
+                ]
+            });
+        }
+
+        if (showActions)
+        {
+            var selNode = graph.Nodes.FirstOrDefault(n => n.ModId == _selectedModId);
+            contentChildren.Add(new Row
+            {
+                Gap = 6,
+                FlexWrap = FlexWrap.Wrap,
                 Children =
                 [
                     SkylightUi.Tip(
@@ -553,7 +577,13 @@ public sealed class OverrideGraphView : Cell<GooUiContext>
                         "Increase numeric priority (+1) so this mod overrides more conflicting files"),
                     SkylightUi.Tip(
                         new ActionButton("Lower Priority", (Action)(() => _ = AdjustPriorityAsync(-1)), ButtonVariant.Outline) { Density = Density.Compact },
-                        "Decrease numeric priority (-1) so later mods override this mod's files")
+                        "Decrease numeric priority (-1) so later mods override this mod's files"),
+                    SkylightUi.Tip(
+                        new ActionButton("Win All", (Action)(() => _ = MoveNodeToBottomAsync()), ButtonVariant.Outline) { Density = Density.Compact },
+                        "Move this mod to the bottom (highest priority) so it wins every file conflict"),
+                    SkylightUi.Tip(
+                        new ActionButton(selNode?.Enabled == true ? "Disable" : "Enable", (Action)(() => _ = ToggleSelectedNodeAsync()), ButtonVariant.Outline) { Density = Density.Compact },
+                        "Toggle whether this mod is active in the current profile")
                 ]
             });
         }
@@ -580,6 +610,37 @@ public sealed class OverrideGraphView : Cell<GooUiContext>
             Height = Length.Percent(100),
             Children = [new Column { Gap = 8, Width = Length.Percent(100), Height = Length.Percent(100), Children = contentChildren }]
         };
+    }
+
+    private async Task SwapEdgeWinnerAsync(OverrideEdge edge)
+    {
+        await Props.Controller.LetModWinOverAsync(edge.LoserModId, edge.WinnerModId);
+        _selectedModId = edge.LoserModId;
+        _selectedEdge = null;
+        Props.ShowToast("Conflict winner swapped", $"'{edge.LoserModName}' now overrides '{edge.WinnerModName}'.", Tone.Success);
+        Rebuild();
+    }
+
+    private async Task MoveNodeToBottomAsync()
+    {
+        if (_selectedModId == null)
+            return;
+        var mod = Props.Controller.State.Mods.FirstOrDefault(m => m.Id == _selectedModId);
+        if (mod != null)
+            await Props.Controller.MoveModsToEdgeAsync(new[] { mod }, toTop: false);
+    }
+
+    private async Task ToggleSelectedNodeAsync()
+    {
+        if (_selectedModId == null)
+            return;
+        var mod = Props.Controller.State.Mods.FirstOrDefault(m => m.Id == _selectedModId);
+        if (mod != null)
+        {
+            mod.Enabled = !mod.Enabled;
+            Rebuild();
+            await Props.Controller.ScheduleFastToggleSaveAsync(refreshPlugins: mod.Plugins.Count > 0);
+        }
     }
 
     private async Task AdjustPriorityAsync(int delta)

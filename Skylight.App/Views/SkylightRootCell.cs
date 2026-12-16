@@ -265,6 +265,8 @@ public sealed class SkylightRootCell : Cell
             rootLayers.Add(Cell.Mount<GooUiContext, ProfileManagerModalCell>(ui, "modal-profiles"));
         if (ui.ColumnManagerOpen)
             rootLayers.Add(Cell.Mount<GooUiContext, ColumnVisibilityModalCell>(ui, "modal-cols"));
+        if (ui.EditingModDetails != null)
+            rootLayers.Add(Cell.Mount<GooUiContext, ModDetailsModalCell>(ui, "modal-mod-details"));
         if (ui.FomodModalOpen && ui.ActiveFomodPackage != null && ui.ActiveFomodEnv != null)
             rootLayers.Add(Cell.Mount<GooUiContext, FomodWizardModalCell>(ui, "modal-fomod"));
 

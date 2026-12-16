@@ -243,6 +243,7 @@ public sealed class DeploymentService
             var newManifest = new DeploymentManifest
             {
                 DeployedAtUtc = DateTimeOffset.UtcNow,
+                Signature = ComputeDeploymentSignature(settings, allMods, plugins),
                 Files = keptEntries.OrderBy(e => e.RelativePath, StringComparer.OrdinalIgnoreCase).ToList()
             };
 
@@ -353,6 +354,46 @@ public sealed class DeploymentService
         await File.WriteAllLinesAsync(Path.Combine(settings.AppDataLocalPath, "plugins.txt"), pluginsLines, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
         await File.WriteAllLinesAsync(Path.Combine(settings.AppDataLocalPath, "loadorder.txt"), loadOrderLines, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
         return ordered.Count;
+    }
+
+    public static string ComputeDeploymentSignature(
+        AppSettings settings,
+        IEnumerable<ModEntry> mods,
+        IEnumerable<PluginEntry> plugins)
+    {
+        var sb = new StringBuilder();
+        sb.Append(settings.DeploymentMethod).Append('|');
+        foreach (var m in mods.Where(m => m.Enabled).OrderBy(m => m.Priority))
+            sb.Append(m.Id).Append(':').Append(m.Priority).Append(':').Append(m.SourcePath).Append(';');
+        sb.Append('|');
+        foreach (var p in plugins.OrderBy(p => p.LoadOrder))
+            sb.Append(p.FileName).Append('=').Append(p.Enabled ? '1' : '0').Append(';');
+        return sb.ToString();
+    }
+
+    public static bool HasPendingDeploymentChanges(
+        AppSettings settings,
+        IEnumerable<ModEntry> mods,
+        IEnumerable<PluginEntry> plugins)
+    {
+        var modList = mods.ToList();
+        var enabledMods = modList.Where(m => m.Enabled).ToList();
+        var manifest = ReadCurrentManifest(settings);
+
+        if (manifest == null)
+            return enabledMods.Count > 0;
+
+        if (!string.IsNullOrWhiteSpace(settings.GameDataPath) &&
+            File.Exists(Path.Combine(settings.GameDataPath, VortexManifestFileName)))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrEmpty(manifest.Signature))
+            return false;
+
+        var currentSig = ComputeDeploymentSignature(settings, modList, plugins);
+        return !string.Equals(manifest.Signature, currentSig, StringComparison.Ordinal);
     }
 
     public static DeploymentManifest? ReadCurrentManifest(AppSettings settings)

@@ -197,6 +197,7 @@ public sealed class DeploymentManifestEntry
 public sealed class DeploymentManifest
 {
     public DateTimeOffset DeployedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public string? Signature { get; set; }
     public List<DeploymentManifestEntry> Files { get; set; } = new();
 }
 

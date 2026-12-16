@@ -41,6 +41,7 @@ public sealed class AppController
     public List<GitCheckpointInfo> Checkpoints { get; private set; } = new();
     public bool IsGitAvailable { get; private set; }
     public string? PendingNxmUri { get; set; }
+    public bool HasPendingDeploymentChanges => DeploymentService.HasPendingDeploymentChanges(State.Settings, State.Mods, Plugins);
 
     public event Action? StateChanged;
     public event Action<ActivityKind, double, string>? ActivityChanged;
@@ -399,6 +400,83 @@ public sealed class AppController
 
         ordered.RemoveAt(idx);
         ordered.Insert(target, mod);
+        for (int i = 0; i < ordered.Count; i++)
+            ordered[i].Priority = i;
+
+        State.Mods = ordered;
+        await SaveConflictsFastAsync();
+    }
+
+    public async Task MoveModsBatchAsync(IReadOnlyList<ModEntry> targets, int delta)
+    {
+        if (targets.Count == 0 || delta == 0)
+            return;
+
+        var targetIds = targets.Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ordered = State.Mods.OrderBy(m => m.Priority).ToList();
+
+        if (delta < 0)
+        {
+            for (int i = 1; i < ordered.Count; i++)
+            {
+                if (targetIds.Contains(ordered[i].Id) && !targetIds.Contains(ordered[i - 1].Id))
+                {
+                    (ordered[i - 1], ordered[i]) = (ordered[i], ordered[i - 1]);
+                }
+            }
+        }
+        else
+        {
+            for (int i = ordered.Count - 2; i >= 0; i--)
+            {
+                if (targetIds.Contains(ordered[i].Id) && !targetIds.Contains(ordered[i + 1].Id))
+                {
+                    (ordered[i + 1], ordered[i]) = (ordered[i], ordered[i + 1]);
+                }
+            }
+        }
+
+        for (int i = 0; i < ordered.Count; i++)
+            ordered[i].Priority = i;
+
+        State.Mods = ordered;
+        await SaveConflictsFastAsync();
+    }
+
+    public async Task MoveModsToEdgeAsync(IReadOnlyList<ModEntry> targets, bool toTop)
+    {
+        if (targets.Count == 0)
+            return;
+
+        var targetIds = targets.Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ordered = State.Mods.OrderBy(m => m.Priority).ToList();
+        var moving = ordered.Where(m => targetIds.Contains(m.Id)).ToList();
+        var staying = ordered.Where(m => !targetIds.Contains(m.Id)).ToList();
+
+        var result = toTop
+            ? moving.Concat(staying).ToList()
+            : staying.Concat(moving).ToList();
+
+        for (int i = 0; i < result.Count; i++)
+            result[i].Priority = i;
+
+        State.Mods = result;
+        await SaveConflictsFastAsync();
+    }
+
+    public async Task LetModWinOverAsync(string loserModId, string winnerModId)
+    {
+        var ordered = State.Mods.OrderBy(m => m.Priority).ToList();
+        var loserIdx = ordered.FindIndex(m => m.Id.Equals(loserModId, StringComparison.OrdinalIgnoreCase));
+        var winnerIdx = ordered.FindIndex(m => m.Id.Equals(winnerModId, StringComparison.OrdinalIgnoreCase));
+        if (loserIdx < 0 || winnerIdx < 0 || loserIdx > winnerIdx)
+            return;
+
+        var loser = ordered[loserIdx];
+        ordered.RemoveAt(loserIdx);
+        // After removal, winnerIdx shifted left by 1 since loserIdx < winnerIdx; insert right after winner
+        ordered.Insert(winnerIdx, loser);
+
         for (int i = 0; i < ordered.Count; i++)
             ordered[i].Priority = i;
 

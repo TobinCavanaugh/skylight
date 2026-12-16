@@ -1111,6 +1111,165 @@ public sealed class SkylightCoreAndMcpTests : IDisposable
         Assert.Empty(cached2.Conflicts);
     }
 
+    [Fact]
+    public void LootService_ComputesAuthenticRegularAndEslPluginSlotsAndOver254Warning()
+    {
+        var list = new List<PluginEntry>
+        {
+            new() { FileName = "Skyrim.esm", Enabled = true, LoadOrder = 0, IsMaster = true, IsLight = false },
+            new() { FileName = "Update.esm", Enabled = true, LoadOrder = 1, IsMaster = true, IsLight = false },
+            new() { FileName = "DisabledMod.esp", Enabled = false, LoadOrder = 2, IsLight = false },
+            new() { FileName = "LightFix.esl", Enabled = true, LoadOrder = 3, IsLight = true },
+            new() { FileName = "LightPatch.esp", Enabled = true, LoadOrder = 4, IsLight = true }
+        };
+
+        for (int i = 0; i < 253; i++)
+            list.Add(new PluginEntry { FileName = $"Extra_{i:D3}.esp", Enabled = true, LoadOrder = 5 + i, IsLight = false });
+
+        var slots = LootService.ComputePluginSlots(list);
+        Assert.Equal("00", slots.SlotLabels["Skyrim.esm"]);
+        Assert.Equal("01", slots.SlotLabels["Update.esm"]);
+        Assert.Equal("-", slots.SlotLabels["DisabledMod.esp"]);
+        Assert.Equal("FE 000", slots.SlotLabels["LightFix.esl"]);
+        Assert.Equal("FE 001", slots.SlotLabels["LightPatch.esp"]);
+        Assert.Equal("FD", slots.SlotLabels["Extra_251.esp"]);
+        Assert.Equal("OVER!", slots.SlotLabels["Extra_252.esp"]);
+        Assert.Equal(255, slots.RegularActiveCount);
+        Assert.Equal(2, slots.LightActiveCount);
+        Assert.True(slots.IsOverRegularSlotLimit);
+        Assert.False(slots.IsOverLightSlotLimit);
+    }
+
+    [Fact]
+    public async Task DeploymentService_TracksPendingChangesAcrossTogglesReordersAndProfileSwitchesAsync()
+    {
+        var settings = CreateTempSettings();
+        var modA = Path.Combine(settings.StagingPath, "ModA");
+        var modB = Path.Combine(settings.StagingPath, "ModB");
+        Directory.CreateDirectory(modA);
+        Directory.CreateDirectory(modB);
+        File.WriteAllText(Path.Combine(modA, "a.txt"), "A");
+        File.WriteAllText(Path.Combine(modB, "b.txt"), "B");
+
+        var mods = new List<ModEntry>
+        {
+            new() { Id = "a", Name = "ModA", Enabled = true, Priority = 0, SourcePath = modA },
+            new() { Id = "b", Name = "ModB", Enabled = true, Priority = 1, SourcePath = modB }
+        };
+        var plugins = new List<PluginEntry>();
+
+        Assert.True(DeploymentService.HasPendingDeploymentChanges(settings, mods, plugins));
+
+        var svc = new DeploymentService();
+        await svc.DeployAsync(settings, mods, plugins);
+        Assert.False(DeploymentService.HasPendingDeploymentChanges(settings, mods, plugins));
+
+        // Toggling a mod creates pending changes
+        mods[1].Enabled = false;
+        Assert.True(DeploymentService.HasPendingDeploymentChanges(settings, mods, plugins));
+
+        await svc.DeployAsync(settings, mods, plugins);
+        Assert.False(DeploymentService.HasPendingDeploymentChanges(settings, mods, plugins));
+
+        // Reordering priority creates pending changes
+        mods[1].Enabled = true;
+        mods[0].Priority = 1;
+        mods[1].Priority = 0;
+        Assert.True(DeploymentService.HasPendingDeploymentChanges(settings, mods, plugins));
+    }
+
+    [Fact]
+    public async Task McpServer_ProfileToolsAndDiagnoseSetupWorkEndToEndAsync()
+    {
+        var settings = CreateTempSettings();
+        var okMod = Path.Combine(settings.StagingPath, "ValidMod");
+        Directory.CreateDirectory(okMod);
+        WriteSyntheticTes4Plugin(Path.Combine(okMod, "BrokenPatch.esp"), 0, "Tester", "Desc", "MissingMaster.esm");
+
+        var state = new SkylightWorkspaceState
+        {
+            ActiveProfileName = "Default",
+            Settings = settings,
+            Mods = new List<ModEntry>
+            {
+                new() { Id = "ok", Name = "ValidMod", Enabled = true, Priority = 0, SourcePath = okMod },
+                new() { Id = "bad", Name = "BrokenFolderMod", Enabled = true, Priority = 1, SourcePath = Path.Combine(settings.StagingPath, "DoesNotExist") }
+            }
+        };
+
+        var statePath = Path.Combine(_tempRoot, "mcp_profiles_state.json");
+        await JsonProfileService.SaveWorkspaceAsync(state, statePath);
+        var server = new McpServer(statePath);
+
+        async Task<JsonNode?> CallToolAsync(string name, JsonObject args)
+        {
+            var req = new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = 1,
+                ["method"] = "tools/call",
+                ["params"] = new JsonObject { ["name"] = name, ["arguments"] = args }
+            }.ToJsonString();
+            var sw = new StringWriter();
+            await server.RunAsync(new StringReader(req), sw);
+            var text = JsonNode.Parse(sw.ToString().Trim())!["result"]!["content"]![0]!["text"]!.GetValue<string>();
+            return JsonNode.Parse(text);
+        }
+
+        // create_profile
+        var created = await CallToolAsync("create_profile", new JsonObject
+        {
+            ["profileName"] = "Combat",
+            ["theme"] = "Dwemer",
+            ["copyCurrentSetup"] = true,
+            ["switchTo"] = true
+        });
+        Assert.Equal("Combat", created!["activeProfile"]!.GetValue<string>());
+
+        // set_profile_theme
+        var themed = await CallToolAsync("set_profile_theme", new JsonObject
+        {
+            ["profileName"] = "Combat",
+            ["theme"] = "Nightingale"
+        });
+        Assert.Equal("Nightingale", themed!["activeTheme"]!.GetValue<string>());
+
+        // list_profiles
+        var listed = await CallToolAsync("list_profiles", new JsonObject());
+        Assert.Equal(2, listed!["profiles"]!.AsArray().Count);
+
+        // switch_profile back to Default
+        var switched = await CallToolAsync("switch_profile", new JsonObject { ["profileName"] = "Default" });
+        Assert.Equal("Default", switched!["activeProfile"]!.GetValue<string>());
+
+        // diagnose_setup catches missing staging dir & missing master
+        var diag = await CallToolAsync("diagnose_setup", new JsonObject());
+        Assert.False(diag!["healthy"]!.GetValue<bool>());
+        Assert.Single(diag["missingModDirs"]!.AsArray());
+        Assert.Single(diag["pluginSlots"]!["missingMasterPlugins"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task Settings_HiddenModColumnsAndAutoDeployOnLaunchRoundTripAsync()
+    {
+        var settings = CreateTempSettings();
+        settings.AutoDeployOnLaunch = false;
+        settings.ShowModCategories = false;
+        settings.HiddenModColumns = new List<string> { "ver", "source" };
+        settings.ModColumnWidths = new Dictionary<string, double> { ["name"] = 340 };
+
+        var state = new SkylightWorkspaceState { Settings = settings };
+        var path = Path.Combine(_tempRoot, "cols_state.json");
+        await JsonProfileService.SaveWorkspaceAsync(state, path);
+
+        var loaded = await JsonProfileService.LoadWorkspaceAsync(path);
+        Assert.False(loaded.Settings.AutoDeployOnLaunch);
+        Assert.Contains("ver", loaded.Settings.HiddenModColumns);
+        Assert.Contains("source", loaded.Settings.HiddenModColumns);
+        Assert.Contains("cat", loaded.Settings.HiddenModColumns);
+        Assert.Equal(340, loaded.Settings.ModColumnWidths["name"]);
+    }
+
     private sealed class StubHttpHandler : HttpMessageHandler
     {
         private readonly string _json;

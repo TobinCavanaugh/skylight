@@ -283,7 +283,30 @@ public sealed class McpServer
                 Props(new Dictionary<string, (string, string)>
                 {
                     ["commitHash"] = ("string", "Full or short Git commit hash.")
-                }, "commitHash"))
+                }, "commitHash")),
+            ToolDef("list_profiles", "List all Skylight mod/theme profiles and report which profile is active.",
+                Props(new Dictionary<string, (string, string)>())),
+            ToolDef("switch_profile", "Switch to an existing Skylight profile, restoring its mod states, priorities, plugin order, and theme.",
+                Props(new Dictionary<string, (string, string)>
+                {
+                    ["profileName"] = ("string", "Name of the target profile.")
+                }, "profileName")),
+            ToolDef("create_profile", "Create a new Skylight profile with an optional theme and optionally clone the current setup.",
+                Props(new Dictionary<string, (string, string)>
+                {
+                    ["profileName"] = ("string", "Unique name for the new profile."),
+                    ["theme"] = ("string", "Optional theme ID (Midnight, Obsidian, Daylight, Dwemer, Nightingale)."),
+                    ["copyCurrentSetup"] = ("boolean", "Clone active mods and load order (default true)."),
+                    ["switchTo"] = ("boolean", "Immediately switch to the created profile (default true).")
+                }, "profileName")),
+            ToolDef("set_profile_theme", "Assign a UI theme ID to a specific profile.",
+                Props(new Dictionary<string, (string, string)>
+                {
+                    ["profileName"] = ("string", "Profile name."),
+                    ["theme"] = ("string", "Theme ID (Midnight, Obsidian, Daylight, Dwemer, Nightingale).")
+                }, "profileName", "theme")),
+            ToolDef("diagnose_setup", "Run a full health check across paths, missing staging folders, 254 ESM+ESP slot limits, missing masters, SKSE errors, legacy Vortex files, and pending deploy state.",
+                Props(new Dictionary<string, (string, string)>()))
         };
 
         return new JsonObject { ["tools"] = tools };
@@ -333,6 +356,11 @@ public sealed class McpServer
                 "create_config_checkpoint" => await HandleCreateCheckpointAsync(state, args, cancellationToken),
                 "diff_config_checkpoint" => await HandleDiffCheckpointAsync(state, args, cancellationToken),
                 "revert_config_checkpoint" => await HandleRevertCheckpointAsync(state, args, cancellationToken),
+                "list_profiles" => HandleListProfiles(state),
+                "switch_profile" => await HandleSwitchProfileAsync(state, args, cancellationToken),
+                "create_profile" => await HandleCreateProfileAsync(state, args, cancellationToken),
+                "set_profile_theme" => await HandleSetProfileThemeAsync(state, args, cancellationToken),
+                "diagnose_setup" => await HandleDiagnoseSetupAsync(state, cancellationToken),
                 _ => throw new InvalidOperationException($"Unknown tool: {toolName}")
             };
 
@@ -803,6 +831,117 @@ public sealed class McpServer
         };
     }
 
+    private static object HandleListProfiles(SkylightWorkspaceState state)
+    {
+        JsonProfileService.EnsureDefaultProfile(state);
+        return new
+        {
+            activeProfile = state.ActiveProfileName,
+            activeTheme = state.Settings.Theme,
+            profiles = state.Profiles.Select(p => new
+            {
+                p.Name,
+                p.Theme,
+                isActive = p.Name.Equals(state.ActiveProfileName, StringComparison.OrdinalIgnoreCase),
+                enabledMods = p.ModStates.Count(m => m.Enabled),
+                totalModsTracked = p.ModStates.Count,
+                pluginsTracked = p.PluginOrder.Count,
+                p.UpdatedAtUtc
+            }).ToList()
+        };
+    }
+
+    private async Task<object> HandleSwitchProfileAsync(SkylightWorkspaceState state, JsonObject args, CancellationToken ct)
+    {
+        var name = RequireString(args, "profileName");
+        var switched = JsonProfileService.SwitchProfile(state, name);
+        await JsonProfileService.SaveWorkspaceAsync(state, _stateFilePath, ct);
+        return new { activeProfile = state.ActiveProfileName, theme = switched.Theme, enabledMods = state.Mods.Count(m => m.Enabled) };
+    }
+
+    private async Task<object> HandleCreateProfileAsync(SkylightWorkspaceState state, JsonObject args, CancellationToken ct)
+    {
+        var name = RequireString(args, "profileName");
+        var theme = args["theme"]?.GetValue<string>();
+        bool copy = args["copyCurrentSetup"]?.GetValue<bool>() ?? true;
+        bool switchTo = args["switchTo"]?.GetValue<bool>() ?? true;
+        var created = JsonProfileService.CreateProfile(state, name, theme, copy, switchTo);
+        await JsonProfileService.SaveWorkspaceAsync(state, _stateFilePath, ct);
+        return new { created.Name, created.Theme, activeProfile = state.ActiveProfileName };
+    }
+
+    private async Task<object> HandleSetProfileThemeAsync(SkylightWorkspaceState state, JsonObject args, CancellationToken ct)
+    {
+        var name = RequireString(args, "profileName");
+        var theme = RequireString(args, "theme");
+        JsonProfileService.SetProfileTheme(state, name, theme);
+        await JsonProfileService.SaveWorkspaceAsync(state, _stateFilePath, ct);
+        return new { profile = name, theme, activeTheme = state.Settings.Theme };
+    }
+
+    private async Task<object> HandleDiagnoseSetupAsync(SkylightWorkspaceState state, CancellationToken ct)
+    {
+        var plugins = await _lootService.DiscoverPluginsAsync(state.Settings, state.Mods, state.PluginOrder, ct);
+        var slots = LootService.ComputePluginSlots(plugins);
+        var conflicts = await ConflictAnalyzer.AnalyzeAsync(state.Mods, includeDisabledNodes: false, ct);
+        var skse = StartupDiagnosticsService.AnalyzeSksePluginStatus(state.Settings);
+        var missingModDirs = state.Mods
+            .Where(m => m.Enabled && (string.IsNullOrWhiteSpace(m.SourcePath) || !Directory.Exists(m.SourcePath)))
+            .Select(m => new { m.Id, m.Name, m.SourcePath })
+            .ToList();
+
+        var missingMasterPlugins = plugins
+            .Where(p => p.Enabled && p.MissingMasters.Count > 0)
+            .Select(p => new { p.FileName, p.MissingMasters })
+            .ToList();
+
+        bool hasLegacyVortex = !string.IsNullOrWhiteSpace(state.Settings.GameDataPath) &&
+                               File.Exists(Path.Combine(state.Settings.GameDataPath, "vortex.deployment.json"));
+        bool deployPending = DeploymentService.HasPendingDeploymentChanges(state.Settings, state.Mods, plugins);
+
+        var issues = new List<string>();
+        if (string.IsNullOrWhiteSpace(state.Settings.GamePath) || !Directory.Exists(state.Settings.GamePath))
+            issues.Add("Skyrim SE game folder is missing or does not exist.");
+        if (missingModDirs.Count > 0)
+            issues.Add($"{missingModDirs.Count} enabled mod(s) have missing staging folders on disk.");
+        if (slots.IsOverRegularSlotLimit)
+            issues.Add($"Active regular ESM+ESP count ({slots.RegularActiveCount}) exceeds Skyrim's 254 slot cap.");
+        if (missingMasterPlugins.Count > 0)
+            issues.Add($"{missingMasterPlugins.Count} active plugin(s) are missing required masters.");
+        if (skse.FailedPlugins.Count > 0)
+            issues.Add($"{skse.FailedPlugins.Count} SKSE DLL plugin failure(s) recorded in skse64.log.");
+        if (hasLegacyVortex)
+            issues.Add("Legacy Data\\vortex.deployment.json detected (will auto-clean on next Deploy).");
+
+        return new
+        {
+            healthy = issues.Count == 0,
+            issues,
+            activeProfile = state.ActiveProfileName,
+            deployPending,
+            hasLegacyVortexManifest = hasLegacyVortex,
+            paths = new
+            {
+                gamePathExists = !string.IsNullOrWhiteSpace(state.Settings.GamePath) && Directory.Exists(state.Settings.GamePath),
+                stagingExists = !string.IsNullOrWhiteSpace(state.Settings.StagingPath) && Directory.Exists(state.Settings.StagingPath),
+                appDataExists = !string.IsNullOrWhiteSpace(state.Settings.AppDataLocalPath) && Directory.Exists(state.Settings.AppDataLocalPath),
+                lootConfigured = !string.IsNullOrWhiteSpace(state.Settings.LootExecutablePath) && File.Exists(state.Settings.LootExecutablePath)
+            },
+            pluginSlots = new
+            {
+                regularActive = slots.RegularActiveCount,
+                regularLimit = 254,
+                lightActive = slots.LightActiveCount,
+                lightLimit = 4096,
+                overLimit = slots.IsOverRegularSlotLimit || slots.IsOverLightSlotLimit,
+                missingMasterPlugins
+            },
+            missingModDirs,
+            conflictCount = conflicts.Conflicts.Count,
+            skseFailedPlugins = skse.FailedPlugins
+        };
+    }
+
     private static JsonObject HandleResourcesList() => new()
     {
         ["resources"] = new JsonArray
@@ -810,7 +949,8 @@ public sealed class McpServer
             ResourceDef("skylight://mods", "Mods List", "application/json", "Installed mods in priority order."),
             ResourceDef("skylight://conflicts", "Override Graph", "application/json", "File override graph and conflicts."),
             ResourceDef("skylight://plugins", "Plugin Load Order", "application/json", "Discovered ESM/ESL/ESP plugins."),
-            ResourceDef("skylight://logs", "Discovered Logs", "application/json", "SKSE, Papyrus, Crash, and Skylight logs.")
+            ResourceDef("skylight://logs", "Discovered Logs", "application/json", "SKSE, Papyrus, Crash, and Skylight logs."),
+            ResourceDef("skylight://profiles", "Profiles", "application/json", "Saved Skylight mod & theme profiles.")
         }
     };
 
@@ -826,6 +966,7 @@ public sealed class McpServer
             "skylight://conflicts" => JsonSerializer.Serialize(ConflictAnalyzer.Analyze(state.Mods), PrettyOut),
             "skylight://plugins" => JsonSerializer.Serialize(_lootService.DiscoverPlugins(state.Settings, state.Mods, state.PluginOrder), PrettyOut),
             "skylight://logs" => JsonSerializer.Serialize(_logService.DiscoverLogs(state.Settings), PrettyOut),
+            "skylight://profiles" => JsonSerializer.Serialize(HandleListProfiles(state), PrettyOut),
             _ => throw new InvalidOperationException($"Unknown resource URI: {uri}")
         };
 
