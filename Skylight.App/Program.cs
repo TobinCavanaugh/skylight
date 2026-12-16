@@ -1,5 +1,8 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Runtime;
 using System.Threading.Tasks;
 using Goo;
 using Skylight.App.Services;
@@ -13,16 +16,37 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        var startupSw = Stopwatch.StartNew();
+        try
+        {
+            var jitProfileDir = Path.Combine(PathDetector.DefaultWorkspaceRoot, "cache");
+            Directory.CreateDirectory(jitProfileDir);
+            ProfileOptimization.SetProfileRoot(jitProfileDir);
+            ProfileOptimization.StartProfile("skylight-startup.jitprofile");
+        }
+        catch
+        {
+            // JIT profile cache is optional
+        }
+
+        // Pre-load state.json concurrently while Goo single-instance & window initialize.
+        var preloadWorkspaceTask = JsonProfileService.LoadWorkspaceAsync();
+
         Application.Configure("Skylight", "2.0.0", "com.skylight.modmanager");
+        long tCfg = startupSw.ElapsedMilliseconds;
 
         var single = Application.AcquireSingleInstance(args);
         if (single.Status == SingleInstanceStatus.Forwarded)
             return;
+        long tSingle = startupSw.ElapsedMilliseconds;
 
         using var singleInstanceLease = single.Lease;
 
         var nxmArg = args.FirstOrDefault(a => a.StartsWith("nxm://", StringComparison.OrdinalIgnoreCase));
         var controller = new AppController { PendingNxmUri = nxmArg };
+        if (preloadWorkspaceTask.IsCompletedSuccessfully)
+            controller.ApplyPreloadedWorkspace(preloadWorkspaceTask.Result);
+
         var ui = new GooUiContext(controller);
 
         var window = new Window
@@ -37,7 +61,10 @@ public static class Program
         };
 
         ui.AttachWindow(window);
-        GooThemeService.ApplyToWindow(window, "Midnight");
+        GooThemeService.ApplyToWindow(
+            window,
+            string.IsNullOrWhiteSpace(controller.State.Settings.Theme) ? "Midnight" : controller.State.Settings.Theme);
+        long tPreOpen = startupSw.ElapsedMilliseconds;
 
         Application.Activated += activation =>
         {
@@ -53,26 +80,42 @@ public static class Program
             }
         };
 
+        controller.WorkspaceLoaded += () => window.Post(() =>
+        {
+            GooThemeService.ApplyToWindow(window, controller.State.Settings.Theme);
+            if (!string.IsNullOrWhiteSpace(controller.PendingNxmUri))
+            {
+                var uri = controller.PendingNxmUri;
+                controller.PendingNxmUri = null;
+                ui.NavigateTo("nexus");
+                _ = HandleExternalNxmAsync(ui, uri);
+            }
+            else
+            {
+                ui.NotifyChanged();
+            }
+        });
+
         window.Open();
+        long tOpen = startupSw.ElapsedMilliseconds;
+        var winTimings = $"cfg={tCfg}ms, single={tSingle}ms, preOpen={tPreOpen}ms, open={tOpen}ms";
+
+        if (!string.IsNullOrWhiteSpace(controller.PendingNxmUri) && preloadWorkspaceTask.IsCompletedSuccessfully)
+        {
+            var uri = controller.PendingNxmUri;
+            controller.PendingNxmUri = null;
+            window.Post(() =>
+            {
+                ui.NavigateTo("nexus");
+                _ = HandleExternalNxmAsync(ui, uri);
+            });
+        }
 
         _ = Task.Run(async () =>
         {
             try
             {
-                await controller.InitializeAsync();
-                window.Post(() =>
-                {
-                    GooThemeService.ApplyToWindow(window, controller.State.Settings.Theme);
-                    if (!string.IsNullOrWhiteSpace(controller.PendingNxmUri))
-                    {
-                        ui.NavigateTo("nexus");
-                        _ = HandleExternalNxmAsync(ui, controller.PendingNxmUri);
-                    }
-                    else
-                    {
-                        ui.NotifyChanged();
-                    }
-                });
+                await controller.InitializeAsync(preloadWorkspaceTask, startupSw, winTimings);
             }
             catch (Exception ex)
             {

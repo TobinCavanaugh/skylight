@@ -62,11 +62,13 @@ public sealed class LootService
     {
         var discovered = new Dictionary<string, PluginEntry>(StringComparer.OrdinalIgnoreCase);
 
-        // 1. Base game & unmanaged plugins in Data\
+        // 1. Collect candidate plugin files (Data\ unmanaged + enabled mods in ascending priority)
         var manifest = DeploymentService.ReadCurrentManifest(settings);
         var deployedSet = new HashSet<string>(
             manifest?.Files.Select(f => Path.GetFileName(f.RelativePath)) ?? Array.Empty<string>(),
             StringComparer.OrdinalIgnoreCase);
+
+        var candidates = new List<(string FilePath, string? ModId, string ModName)>();
 
         if (!string.IsNullOrWhiteSpace(settings.GameDataPath) && Directory.Exists(settings.GameDataPath))
         {
@@ -79,11 +81,11 @@ public sealed class LootService
                 if (deployedSet.Contains(fileName))
                     continue;
 
-                discovered[fileName] = TesPluginParser.ParseFile(file, null, "Base / Unmanaged", enabled: true);
+                candidates.Add((file, null, "Base / Unmanaged"));
             }
         }
 
-        // 2. Enabled mods in ascending priority (higher priority mod owns the plugin)
+        // Enabled mods in ascending priority so later entries override earlier ones consistently
         foreach (var mod in mods.Where(m => m.Enabled).OrderBy(m => m.Priority))
         {
             if (string.IsNullOrWhiteSpace(mod.SourcePath) || !Directory.Exists(mod.SourcePath))
@@ -94,10 +96,20 @@ public sealed class LootService
                 if (!PluginExtensions.Contains(Path.GetExtension(file)))
                     continue;
 
-                var parsed = TesPluginParser.ParseFile(file, mod.Id, mod.Name, enabled: true);
-                discovered[parsed.FileName] = parsed;
+                candidates.Add((file, mod.Id, mod.Name));
             }
         }
+
+        // 2. Parse plugin headers in parallel, then apply in candidate order
+        var parsedEntries = new PluginEntry[candidates.Count];
+        Parallel.For(0, candidates.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount * 2, 4, 16) }, i =>
+        {
+            var c = candidates[i];
+            parsedEntries[i] = TesPluginParser.ParseFile(c.FilePath, c.ModId, c.ModName, enabled: true);
+        });
+
+        foreach (var parsed in parsedEntries)
+            discovered[parsed.FileName] = parsed;
 
         // 3. Apply saved load order & enabled state (plus plugins.txt if no saved order)
         var orderLookup = new Dictionary<string, PluginLoadEntry>(StringComparer.OrdinalIgnoreCase);

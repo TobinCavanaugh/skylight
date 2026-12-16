@@ -244,14 +244,35 @@ public sealed class GitCheckpointService
             await RunGitCheckedAsync(repoPath, new[] { "init" }, cancellationToken).ConfigureAwait(false);
         }
 
-        // Ensure local repo identity exists so commits never fail when global git user.name isn't set
-        var (nameExit, nameOut, _) = await RunGitAsync(repoPath, new[] { "config", "--get", "user.name" }, cancellationToken).ConfigureAwait(false);
-        if (nameExit != 0 || string.IsNullOrWhiteSpace(nameOut))
-            await RunGitCheckedAsync(repoPath, new[] { "config", "--local", "user.name", "Skylight Mod Manager" }, cancellationToken).ConfigureAwait(false);
+        // Fast path: check .git/config directly before spawning git config subprocesses
+        var gitConfigPath = Path.Combine(repoPath, ".git", "config");
+        var hasUserConfig = false;
+        if (File.Exists(gitConfigPath))
+        {
+            try
+            {
+                var cfg = await File.ReadAllTextAsync(gitConfigPath, cancellationToken).ConfigureAwait(false);
+                hasUserConfig = cfg.Contains("[user]", StringComparison.OrdinalIgnoreCase)
+                    && cfg.Contains("name =", StringComparison.OrdinalIgnoreCase)
+                    && cfg.Contains("email =", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                hasUserConfig = false;
+            }
+        }
 
-        var (emailExit, emailOut, _) = await RunGitAsync(repoPath, new[] { "config", "--get", "user.email" }, cancellationToken).ConfigureAwait(false);
-        if (emailExit != 0 || string.IsNullOrWhiteSpace(emailOut))
-            await RunGitCheckedAsync(repoPath, new[] { "config", "--local", "user.email", "skylight@local" }, cancellationToken).ConfigureAwait(false);
+        if (!hasUserConfig)
+        {
+            // Ensure local repo identity exists so commits never fail when global git user.name isn't set
+            var (nameExit, nameOut, _) = await RunGitAsync(repoPath, new[] { "config", "--get", "user.name" }, cancellationToken).ConfigureAwait(false);
+            if (nameExit != 0 || string.IsNullOrWhiteSpace(nameOut))
+                await RunGitCheckedAsync(repoPath, new[] { "config", "--local", "user.name", "Skylight Mod Manager" }, cancellationToken).ConfigureAwait(false);
+
+            var (emailExit, emailOut, _) = await RunGitAsync(repoPath, new[] { "config", "--get", "user.email" }, cancellationToken).ConfigureAwait(false);
+            if (emailExit != 0 || string.IsNullOrWhiteSpace(emailOut))
+                await RunGitCheckedAsync(repoPath, new[] { "config", "--local", "user.email", "skylight@local" }, cancellationToken).ConfigureAwait(false);
+        }
 
         var gitignorePath = Path.Combine(repoPath, ".gitignore");
         if (!File.Exists(gitignorePath))

@@ -43,14 +43,21 @@ public static class ConflictAnalyzer
 
     public static IEnumerable<(string RelativePath, string FullPath)> EnumerateModFiles(string modSourcePath)
     {
+        foreach (var (rel, info) in EnumerateModFileInfos(modSourcePath))
+            yield return (rel, info.FullName);
+    }
+
+    private static IEnumerable<(string RelativePath, FileInfo Info)> EnumerateModFileInfos(string modSourcePath)
+    {
         if (string.IsNullOrWhiteSpace(modSourcePath) || !Directory.Exists(modSourcePath))
             yield break;
 
-        foreach (var fullPath in Directory.EnumerateFiles(modSourcePath, "*", SearchOption.AllDirectories))
+        var rootDir = new DirectoryInfo(modSourcePath);
+        foreach (var info in rootDir.EnumerateFiles("*", SearchOption.AllDirectories))
         {
-            var rel = Path.GetRelativePath(modSourcePath, fullPath).Replace('\\', '/');
+            var rel = Path.GetRelativePath(modSourcePath, info.FullName).Replace('\\', '/');
             if (ShouldDeployRelativePath(rel))
-                yield return (rel, fullPath);
+                yield return (rel, info);
         }
     }
 
@@ -256,13 +263,15 @@ public static class ConflictAnalyzer
         int count = 0;
         long bytes = 0;
         var plugins = new List<string>();
+        var relPaths = new List<string>();
 
-        foreach (var (rel, fullPath) in EnumerateModFiles(mod.SourcePath))
+        foreach (var (rel, info) in EnumerateModFileInfos(mod.SourcePath))
         {
             count++;
+            relPaths.Add(rel);
             try
             {
-                bytes += new FileInfo(fullPath).Length;
+                bytes += info.Length;
             }
             catch
             {
@@ -285,6 +294,6 @@ public static class ConflictAnalyzer
         mod.TotalBytes = bytes;
         mod.Plugins = plugins.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
         if (!string.IsNullOrWhiteSpace(mod.SourcePath))
-            InvalidateModCache(mod.SourcePath);
+            ModFilesCache[mod.SourcePath] = relPaths;
     }
 }

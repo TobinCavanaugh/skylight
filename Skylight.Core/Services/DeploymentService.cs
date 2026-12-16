@@ -257,6 +257,7 @@ public sealed class DeploymentService
         var manifestPath = Path.Combine(settings.GameDataPath, ManifestFileName);
         var json = JsonSerializer.Serialize(manifest, JsonOptions);
         await File.WriteAllTextAsync(manifestPath, json, cancellationToken).ConfigureAwait(false);
+        CacheManifest(manifestPath, manifest);
 
         result.PluginsWritten = await WriteLoadOrderFilesAsync(settings, plugins, cancellationToken).ConfigureAwait(false);
         sw.Stop();
@@ -325,6 +326,7 @@ public sealed class DeploymentService
 
             if (File.Exists(manifestPath))
                 File.Delete(manifestPath);
+            InvalidateManifestCache(manifestPath);
 
             return removed;
         }, cancellationToken).ConfigureAwait(false);
@@ -396,18 +398,54 @@ public sealed class DeploymentService
         return !string.Equals(manifest.Signature, currentSig, StringComparison.Ordinal);
     }
 
+    private static readonly ConcurrentDictionary<string, (long LastWriteTicks, long Length, DeploymentManifest Manifest)> ManifestCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static void CacheManifest(string manifestPath, DeploymentManifest manifest)
+    {
+        try
+        {
+            var fi = new FileInfo(manifestPath);
+            if (fi.Exists)
+                ManifestCache[manifestPath] = (fi.LastWriteTimeUtc.Ticks, fi.Length, manifest);
+        }
+        catch
+        {
+            InvalidateManifestCache(manifestPath);
+        }
+    }
+
+    private static void InvalidateManifestCache(string manifestPath) =>
+        ManifestCache.TryRemove(manifestPath, out _);
+
     public static DeploymentManifest? ReadCurrentManifest(AppSettings settings)
     {
         if (string.IsNullOrWhiteSpace(settings.GameDataPath))
             return null;
 
         var manifestPath = Path.Combine(settings.GameDataPath, ManifestFileName);
-        if (!File.Exists(manifestPath))
-            return null;
-
         try
         {
-            return JsonSerializer.Deserialize<DeploymentManifest>(File.ReadAllText(manifestPath));
+            var fi = new FileInfo(manifestPath);
+            if (!fi.Exists)
+            {
+                InvalidateManifestCache(manifestPath);
+                return null;
+            }
+
+            long ticks = fi.LastWriteTimeUtc.Ticks;
+            long len = fi.Length;
+            if (ManifestCache.TryGetValue(manifestPath, out var cached) &&
+                cached.LastWriteTicks == ticks &&
+                cached.Length == len)
+            {
+                return cached.Manifest;
+            }
+
+            var manifest = JsonSerializer.Deserialize<DeploymentManifest>(File.ReadAllText(manifestPath));
+            if (manifest != null)
+                ManifestCache[manifestPath] = (ticks, len, manifest);
+            return manifest;
         }
         catch
         {

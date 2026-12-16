@@ -35,20 +35,31 @@ public static class JsonProfileService
             ?? new SkylightWorkspaceState();
 
         if (state.Settings == null)
+        {
             state.Settings = PathDetector.CreateDefaultSettings();
-
-        if (string.IsNullOrWhiteSpace(state.Settings.StagingPath))
-            state.Settings.StagingPath = PathDetector.CreateDefaultSettings().StagingPath;
-        if (string.IsNullOrWhiteSpace(state.Settings.DownloadsPath))
-            state.Settings.DownloadsPath = PathDetector.CreateDefaultSettings().DownloadsPath;
-        if (string.IsNullOrWhiteSpace(state.Settings.SkylightLogsPath))
-            state.Settings.SkylightLogsPath = PathDetector.CreateDefaultSettings().SkylightLogsPath;
-        if (string.IsNullOrWhiteSpace(state.Settings.AppDataLocalPath))
-            state.Settings.AppDataLocalPath = PathDetector.CreateDefaultSettings().AppDataLocalPath;
-        if (string.IsNullOrWhiteSpace(state.Settings.MyGamesPath))
-            state.Settings.MyGamesPath = PathDetector.CreateDefaultSettings().MyGamesPath;
-        if (string.IsNullOrWhiteSpace(state.Settings.ConfigHistoryPath))
-            state.Settings.ConfigHistoryPath = PathDetector.CreateDefaultSettings().ConfigHistoryPath;
+        }
+        else if (string.IsNullOrWhiteSpace(state.Settings.StagingPath) ||
+                 string.IsNullOrWhiteSpace(state.Settings.DownloadsPath) ||
+                 string.IsNullOrWhiteSpace(state.Settings.SkylightLogsPath) ||
+                 string.IsNullOrWhiteSpace(state.Settings.AppDataLocalPath) ||
+                 string.IsNullOrWhiteSpace(state.Settings.MyGamesPath) ||
+                 string.IsNullOrWhiteSpace(state.Settings.ConfigHistoryPath))
+        {
+            // Only invoke PathDetector (which inspects Registry / drives) once when at least one path is missing.
+            var defaults = PathDetector.CreateDefaultSettings();
+            if (string.IsNullOrWhiteSpace(state.Settings.StagingPath))
+                state.Settings.StagingPath = defaults.StagingPath;
+            if (string.IsNullOrWhiteSpace(state.Settings.DownloadsPath))
+                state.Settings.DownloadsPath = defaults.DownloadsPath;
+            if (string.IsNullOrWhiteSpace(state.Settings.SkylightLogsPath))
+                state.Settings.SkylightLogsPath = defaults.SkylightLogsPath;
+            if (string.IsNullOrWhiteSpace(state.Settings.AppDataLocalPath))
+                state.Settings.AppDataLocalPath = defaults.AppDataLocalPath;
+            if (string.IsNullOrWhiteSpace(state.Settings.MyGamesPath))
+                state.Settings.MyGamesPath = defaults.MyGamesPath;
+            if (string.IsNullOrWhiteSpace(state.Settings.ConfigHistoryPath))
+                state.Settings.ConfigHistoryPath = defaults.ConfigHistoryPath;
+        }
         if (state.Settings.LaunchTargets == null || state.Settings.LaunchTargets.Count == 0)
             state.Settings.LaunchTargets = PathDetector.DetectDefaultLaunchTargets(state.Settings);
         state.Settings.Categories ??= PathDetector.CreateDefaultCategories();

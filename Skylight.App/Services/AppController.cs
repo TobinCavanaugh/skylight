@@ -30,9 +30,12 @@ public sealed class AppController
     private CancellationTokenSource? _idleClearCts;
     private CancellationTokenSource? _toggleDebounceCts;
 
+    private bool _hasPendingDeploymentChanges;
+    private bool _workspaceApplied;
+
     public SkylightWorkspaceState State { get; private set; } = new()
     {
-        Settings = PathDetector.CreateDefaultSettings()
+        Settings = new AppSettings()
     };
 
     public List<PluginEntry> Plugins { get; private set; } = new();
@@ -41,8 +44,9 @@ public sealed class AppController
     public List<GitCheckpointInfo> Checkpoints { get; private set; } = new();
     public bool IsGitAvailable { get; private set; }
     public string? PendingNxmUri { get; set; }
-    public bool HasPendingDeploymentChanges => DeploymentService.HasPendingDeploymentChanges(State.Settings, State.Mods, Plugins);
+    public bool HasPendingDeploymentChanges => _hasPendingDeploymentChanges;
 
+    public event Action? WorkspaceLoaded;
     public event Action? StateChanged;
     public event Action<ActivityKind, double, string>? ActivityChanged;
 
@@ -72,19 +76,89 @@ public sealed class AppController
         });
     }
 
-    public async Task InitializeAsync()
+    private void RefreshPendingDeployCache()
     {
-        State = await JsonProfileService.LoadWorkspaceAsync();
-        IsGitAvailable = await GitCheckpointService.IsGitAvailableAsync();
-        await EnsureDirectoriesAsync();
-        if (IsGitAvailable)
+        _hasPendingDeploymentChanges = DeploymentService.HasPendingDeploymentChanges(State.Settings, State.Mods, Plugins);
+    }
+
+    public void ApplyPreloadedWorkspace(SkylightWorkspaceState state)
+    {
+        State = state;
+        _workspaceApplied = true;
+    }
+
+    public async Task InitializeAsync(Task<SkylightWorkspaceState>? preloadedWorkspaceTask = null, Stopwatch? startupWatch = null, string? windowTimings = null)
+    {
+        // Stage 1: Load saved workspace fast (~10ms) and immediately let UI paint real theme, profile & mods.
+        if (!_workspaceApplied)
         {
-            await _gitService.EnsureRepositoryAsync(State.Settings);
-            Checkpoints = await _gitService.GetCheckpointsAsync(State.Settings);
+            State = preloadedWorkspaceTask != null
+                ? await preloadedWorkspaceTask.ConfigureAwait(false)
+                : await JsonProfileService.LoadWorkspaceAsync().ConfigureAwait(false);
+
+            WorkspaceLoaded?.Invoke();
+            StateChanged?.Invoke();
         }
-        await RefreshDerivedStateAsync();
+        long stage1Ms = startupWatch?.ElapsedMilliseconds ?? 0;
+
+        // Start file watcher & ensure workspace directories without blocking Stage 2.
+        var ensureDirsTask = EnsureDirectoriesAsync();
         StartStateWatcher();
-        await LogService.AppendAppLogAsync(State.Settings, "App", "Skylight Mod Manager started.");
+
+        // Stage 2: Refresh only unpopulated mod stats, plus OverrideGraph, Plugins, and Logs in parallel.
+        await _refreshLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var missingStatMods = State.Mods
+                .Where(m => m.FileCount == 0 && !string.IsNullOrWhiteSpace(m.SourcePath))
+                .ToList();
+            if (missingStatMods.Count > 0)
+                await ConflictAnalyzer.RefreshModStatsAsync(missingStatMods).ConfigureAwait(false);
+
+            var graphTask = ConflictAnalyzer.AnalyzeAsync(State.Mods, includeDisabledNodes: true, useCache: true);
+            var pluginsTask = _lootService.DiscoverPluginsAsync(State.Settings, State.Mods, State.PluginOrder);
+            var logsTask = _logService.DiscoverLogsAsync(State.Settings);
+
+            await Task.WhenAll(ensureDirsTask, graphTask, pluginsTask, logsTask).ConfigureAwait(false);
+
+            Graph = await graphTask;
+            Plugins = await pluginsTask;
+            Logs = await logsTask;
+            RefreshPendingDeployCache();
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+
+        long stage2Ms = startupWatch?.ElapsedMilliseconds ?? 0;
+        StateChanged?.Invoke();
+
+        // Stage 3: Git availability/repo check & history load run in background so git.exe never delays UI readiness.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                IsGitAvailable = await GitCheckpointService.IsGitAvailableAsync().ConfigureAwait(false);
+                if (IsGitAvailable)
+                {
+                    await _gitService.EnsureRepositoryAsync(State.Settings).ConfigureAwait(false);
+                    Checkpoints = await _gitService.GetCheckpointsAsync(State.Settings).ConfigureAwait(false);
+                    StateChanged?.Invoke();
+                }
+
+                long totalMs = startupWatch?.ElapsedMilliseconds ?? 0;
+                var winInfo = string.IsNullOrEmpty(windowTimings) ? string.Empty : windowTimings + ", ";
+                await LogService.AppendAppLogAsync(
+                    State.Settings,
+                    "App",
+                    $"Skylight Mod Manager started ({winInfo}workspace={stage1Ms}ms, ready={stage2Ms}ms, git={totalMs}ms).").ConfigureAwait(false);
+            }
+            catch
+            {
+                // Startup logging & Git status are best-effort background tasks
+            }
+        });
     }
 
     private void StartStateWatcher()
@@ -172,6 +246,7 @@ public sealed class AppController
             Plugins = await pluginsTask;
             Logs = await logsTask;
             Checkpoints = await checkpointsTask;
+            RefreshPendingDeployCache();
         }
         finally
         {
@@ -199,6 +274,7 @@ public sealed class AppController
     public async Task SaveOnlyAsync(CancellationToken ct = default)
     {
         JsonProfileService.SyncActiveProfileSnapshot(State);
+        RefreshPendingDeployCache();
         _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
         await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: ct);
         StateChanged?.Invoke();
@@ -246,6 +322,7 @@ public sealed class AppController
             }).ToList();
 
             JsonProfileService.SyncActiveProfileSnapshot(State);
+            RefreshPendingDeployCache();
             _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
             await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: cts.Token);
         }
@@ -276,6 +353,7 @@ public sealed class AppController
             }).ToList();
 
             JsonProfileService.SyncActiveProfileSnapshot(State);
+            RefreshPendingDeployCache();
             _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
             await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: ct);
         }
@@ -295,6 +373,7 @@ public sealed class AppController
             JsonProfileService.SwitchProfile(State, profileName);
             Graph = await ConflictAnalyzer.AnalyzeAsync(State.Mods, includeDisabledNodes: true, ct, useCache: true);
             Plugins = await _lootService.DiscoverPluginsAsync(State.Settings, State.Mods, State.PluginOrder, ct);
+            RefreshPendingDeployCache();
             _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
             await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: ct);
         }
@@ -316,6 +395,7 @@ public sealed class AppController
             created = JsonProfileService.CreateProfile(State, name, themeId, copyCurrentSetup, switchTo);
             Graph = await ConflictAnalyzer.AnalyzeAsync(State.Mods, includeDisabledNodes: true, ct, useCache: true);
             Plugins = await _lootService.DiscoverPluginsAsync(State.Settings, State.Mods, State.PluginOrder, ct);
+            RefreshPendingDeployCache();
             _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
             await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: ct);
         }
@@ -670,6 +750,7 @@ public sealed class AppController
             }
 
             await RefreshLogsOnlyAsync(ct);
+            RefreshPendingDeployCache();
             StateChanged?.Invoke();
             CompleteActivity(ActivityKind.Deploying, $"Deployed in {result.ElapsedMilliseconds} ms ({result.DeployedFiles} updated, {result.UnchangedFiles} unchanged).");
             return result;
@@ -694,6 +775,7 @@ public sealed class AppController
         int removed = await _deploymentService.PurgeAsync(State.Settings, ct, bridgedProgress);
         await LogService.AppendAppLogAsync(State.Settings, "Deploy", $"Purged {removed} deployed files.");
         await RefreshLogsOnlyAsync(ct);
+        RefreshPendingDeployCache();
         StateChanged?.Invoke();
         CompleteActivity(ActivityKind.Deploying, $"Purged {removed} deployed files.");
         return removed;
