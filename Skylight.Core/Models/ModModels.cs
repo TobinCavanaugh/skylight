@@ -59,6 +59,8 @@ public sealed class AppSettings
     public string SkylightLogsPath { get; set; } = string.Empty;
     public string ConfigHistoryPath { get; set; } = string.Empty;
     public bool AutoGitCheckpointOnDeploy { get; set; } = true;
+    public bool AutoDeployOnLaunch { get; set; } = true;
+    public bool ShowModCategories { get; set; } = true;
     public string Theme { get; set; } = "Midnight";
     public bool CompactSidebar { get; set; }
     public string? LootExecutablePath { get; set; }
@@ -68,6 +70,8 @@ public sealed class AppSettings
     public DeploymentMethod DeploymentMethod { get; set; } = DeploymentMethod.Hardlink;
     public List<LaunchTarget> LaunchTargets { get; set; } = new();
     public List<ModCategoryDefinition> Categories { get; set; } = new();
+    public Dictionary<string, double> ModColumnWidths { get; set; } = new();
+    public List<string> HiddenModColumns { get; set; } = new();
 
     [JsonIgnore]
     public string GameDataPath => string.IsNullOrWhiteSpace(GamePath)
@@ -248,10 +252,31 @@ public sealed class QueuedNexusDownload
         : $"https://www.nexusmods.com/{GameDomain}/mods/{ModId}?tab=files";
 }
 
+public sealed class ProfileModSnapshot
+{
+    public string ModId { get; set; } = string.Empty;
+    public bool Enabled { get; set; }
+    public int Priority { get; set; }
+    public string Category { get; set; } = "General";
+    public string? ColorHex { get; set; }
+    public string? Notes { get; set; }
+}
+
+public sealed class ModProfileSnapshot
+{
+    public string Name { get; set; } = "Default";
+    public string Theme { get; set; } = "Midnight";
+    public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public List<ProfileModSnapshot> ModStates { get; set; } = new();
+    public List<PluginLoadEntry> PluginOrder { get; set; } = new();
+    public List<LootRule> LootCustomRules { get; set; } = new();
+}
+
 public sealed class SkylightWorkspaceState
 {
     public string ActiveProfileName { get; set; } = "Default";
     public AppSettings Settings { get; set; } = new();
+    public List<ModProfileSnapshot> Profiles { get; set; } = new();
     public List<ModEntry> Mods { get; set; } = new();
     public List<PluginLoadEntry> PluginOrder { get; set; } = new();
     public List<LootRule> LootCustomRules { get; set; } = new();

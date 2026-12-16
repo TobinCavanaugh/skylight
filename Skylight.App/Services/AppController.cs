@@ -28,6 +28,7 @@ public sealed class AppController
     private FileSystemWatcher? _stateWatcher;
     private DateTimeOffset _ignoreWatcherUntilUtc = DateTimeOffset.MinValue;
     private CancellationTokenSource? _idleClearCts;
+    private CancellationTokenSource? _toggleDebounceCts;
 
     public SkylightWorkspaceState State { get; private set; } = new()
     {
@@ -133,6 +134,7 @@ public sealed class AppController
 
     public async Task ReloadFromDiskAsync(CancellationToken ct = default)
     {
+        ConflictAnalyzer.InvalidateModCache();
         var reloaded = await JsonProfileService.LoadWorkspaceAsync(cancellationToken: ct);
         State = reloaded;
         await RefreshDerivedStateAsync(ct);
@@ -187,6 +189,7 @@ public sealed class AppController
             LoadOrder = p.LoadOrder
         }).ToList();
 
+        JsonProfileService.SyncActiveProfileSnapshot(State);
         _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
         await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: ct);
         await RefreshDerivedStateAsync(ct);
@@ -194,9 +197,169 @@ public sealed class AppController
 
     public async Task SaveOnlyAsync(CancellationToken ct = default)
     {
+        JsonProfileService.SyncActiveProfileSnapshot(State);
         _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
         await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: ct);
         StateChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Saves state and refreshes override conflicts rapidly using the in-memory mod file cache,
+    /// coalescing rapid checkbox toggles without rescanning disk folders, logs, or git history.
+    /// </summary>
+    public async Task ScheduleFastToggleSaveAsync(bool refreshPlugins = true)
+    {
+        _toggleDebounceCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _toggleDebounceCts = cts;
+
+        try
+        {
+            await Task.Delay(140, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await _refreshLock.WaitAsync(cts.Token);
+        try
+        {
+            if (cts.IsCancellationRequested)
+                return;
+
+            var graphTask = ConflictAnalyzer.AnalyzeAsync(State.Mods, includeDisabledNodes: true, cts.Token, useCache: true);
+            Task<List<PluginEntry>>? pluginsTask = refreshPlugins
+                ? _lootService.DiscoverPluginsAsync(State.Settings, State.Mods, State.PluginOrder, cts.Token)
+                : null;
+
+            Graph = await graphTask;
+            if (pluginsTask != null)
+                Plugins = await pluginsTask;
+
+            State.PluginOrder = Plugins.Select(p => new PluginLoadEntry
+            {
+                FileName = p.FileName,
+                Enabled = p.Enabled,
+                LoadOrder = p.LoadOrder
+            }).ToList();
+
+            JsonProfileService.SyncActiveProfileSnapshot(State);
+            _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
+            await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+
+        StateChanged?.Invoke();
+    }
+
+    public async Task SaveConflictsFastAsync(CancellationToken ct = default)
+    {
+        await _refreshLock.WaitAsync(ct);
+        try
+        {
+            Graph = await ConflictAnalyzer.AnalyzeAsync(State.Mods, includeDisabledNodes: true, ct, useCache: true);
+            Plugins = await _lootService.DiscoverPluginsAsync(State.Settings, State.Mods, State.PluginOrder, ct);
+            State.PluginOrder = Plugins.Select(p => new PluginLoadEntry
+            {
+                FileName = p.FileName,
+                Enabled = p.Enabled,
+                LoadOrder = p.LoadOrder
+            }).ToList();
+
+            JsonProfileService.SyncActiveProfileSnapshot(State);
+            _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
+            await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: ct);
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+
+        StateChanged?.Invoke();
+    }
+
+    public async Task SwitchProfileAsync(string profileName, CancellationToken ct = default)
+    {
+        await _refreshLock.WaitAsync(ct);
+        try
+        {
+            JsonProfileService.SwitchProfile(State, profileName);
+            Graph = await ConflictAnalyzer.AnalyzeAsync(State.Mods, includeDisabledNodes: true, ct, useCache: true);
+            Plugins = await _lootService.DiscoverPluginsAsync(State.Settings, State.Mods, State.PluginOrder, ct);
+            _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
+            await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: ct);
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+
+        await LogService.AppendAppLogAsync(State.Settings, "Profile", $"Switched to profile '{State.ActiveProfileName}' (theme '{State.Settings.Theme}').");
+        StateChanged?.Invoke();
+    }
+
+    public async Task<ModProfileSnapshot> CreateProfileAsync(string name, string? themeId = null, bool copyCurrentSetup = true, bool switchTo = true, CancellationToken ct = default)
+    {
+        ModProfileSnapshot created;
+        await _refreshLock.WaitAsync(ct);
+        try
+        {
+            created = JsonProfileService.CreateProfile(State, name, themeId, copyCurrentSetup, switchTo);
+            Graph = await ConflictAnalyzer.AnalyzeAsync(State.Mods, includeDisabledNodes: true, ct, useCache: true);
+            Plugins = await _lootService.DiscoverPluginsAsync(State.Settings, State.Mods, State.PluginOrder, ct);
+            _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
+            await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: ct);
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+
+        await LogService.AppendAppLogAsync(State.Settings, "Profile", $"Created profile '{created.Name}' (theme '{created.Theme}').");
+        StateChanged?.Invoke();
+        return created;
+    }
+
+    public async Task RenameProfileAsync(string currentName, string newName, CancellationToken ct = default)
+    {
+        JsonProfileService.RenameProfile(State, currentName, newName);
+        await SaveOnlyAsync(ct);
+    }
+
+    public async Task SetProfileThemeAsync(string profileName, string themeId, CancellationToken ct = default)
+    {
+        JsonProfileService.SetProfileTheme(State, profileName, themeId);
+        await SaveOnlyAsync(ct);
+    }
+
+    public async Task<string> DeleteProfileAsync(string profileName, CancellationToken ct = default)
+    {
+        string activeAfter;
+        await _refreshLock.WaitAsync(ct);
+        try
+        {
+            activeAfter = JsonProfileService.DeleteProfile(State, profileName);
+            Graph = await ConflictAnalyzer.AnalyzeAsync(State.Mods, includeDisabledNodes: true, ct, useCache: true);
+            Plugins = await _lootService.DiscoverPluginsAsync(State.Settings, State.Mods, State.PluginOrder, ct);
+            _ignoreWatcherUntilUtc = DateTimeOffset.UtcNow.AddSeconds(1.2);
+            await JsonProfileService.SaveWorkspaceAsync(State, cancellationToken: ct);
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+
+        await LogService.AppendAppLogAsync(State.Settings, "Profile", $"Deleted profile '{profileName}'. Active profile is '{activeAfter}'.");
+        StateChanged?.Invoke();
+        return activeAfter;
     }
 
     public string ResolveModColorHex(ModEntry mod)
@@ -240,7 +403,7 @@ public sealed class AppController
             ordered[i].Priority = i;
 
         State.Mods = ordered;
-        await SaveAndRefreshAsync();
+        await SaveConflictsFastAsync();
     }
 
     public async Task GroupPrioritiesByCategoryAsync()
@@ -261,7 +424,7 @@ public sealed class AppController
 
         State.Mods = ordered;
         await LogService.AppendAppLogAsync(State.Settings, "Mods", "Grouped mod priorities by category/color.");
-        await SaveAndRefreshAsync();
+        await SaveConflictsFastAsync();
     }
 
     public async Task<ModEntry?> InstallArchiveInteractiveAsync(
@@ -382,8 +545,10 @@ public sealed class AppController
             mod.SourcePath.StartsWith(State.Settings.StagingPath, StringComparison.OrdinalIgnoreCase) &&
             Directory.Exists(mod.SourcePath))
         {
+            ConflictAnalyzer.InvalidateModCache(mod.SourcePath);
             await Task.Run(() => Directory.Delete(mod.SourcePath, recursive: true));
         }
+        ConflictAnalyzer.InvalidateModCache(mod.SourcePath);
 
         await LogService.AppendAppLogAsync(State.Settings, "Mods", $"Removed mod '{mod.Name}' from list.");
         await SaveAndRefreshAsync();

@@ -1,6 +1,6 @@
 # Skylight — Lightweight Skyrim SE Mod Manager & MCP Server
 
-**Skylight** is a native Windows 11 desktop mod manager for **The Elder Scrolls V: Skyrim Special Edition** built with C#, .NET 8, WPF, and Fluent UI (`WPF-UI`). It combines near-instant parallel hardlink deployment, a visual override graph, FOMOD installer support, Nexus Mods integration with an isolated WebView2 mini-browser, Git-backed configuration checkpoints, and a full **Model Context Protocol (MCP)** server so AI coding assistants can inspect, optimize, and manage your modded setup directly.
+**Skylight** is a native desktop mod manager for **The Elder Scrolls V: Skyrim Special Edition** built with C#, .NET 10, and **[Goo](https://github.com/obselate/goo)** (`Goo` + `Goo.Widgets`, hardware-accelerated Vulkan UI with automatic CPU fallback and an isolated `WebView2` Mini-Browser helper). It combines near-instant parallel hardlink deployment, a visual override graph, FOMOD installer support, Nexus Mods integration with an isolated mini-browser queue, Git-backed configuration checkpoints, and a full **Model Context Protocol (MCP)** server so AI coding assistants can inspect, optimize, and manage your modded setup directly.
 
 ![Skylight Mods View](docs/screenshots/mods.png)
 
@@ -54,9 +54,9 @@
 ## Basic Guide
 
 ### Prerequisites
-- **Windows 10 / 11**
-- **.NET 8 SDK** (to build from source)
-- **Microsoft Edge WebView2 Runtime** (preinstalled on most Windows 10/11 systems; used for the Nexus Mini-Browser)
+- **Windows 10 / 11** (hardware-accelerated Vulkan 1.3 GPU or Goo's built-in CPU software renderer)
+- **.NET 10 SDK** (`10.0.403+`, to build `Skylight.App` & `Skylight.MiniBrowser`, plus `.NET 8 Runtime` if running `Skylight.Mcp` / `Skylight.Tests`)
+- **Microsoft Edge WebView2 Runtime** (preinstalled on most Windows 10/11 systems; used for `Skylight.MiniBrowser`)
 - **Git** on `PATH` (optional, enables Git Configuration Checkpoints)
 
 ### Build, Test & Run
@@ -67,8 +67,8 @@ dotnet build Skylight.sln -c Release
 # Run unit tests (Skylight.Core & Skylight.Mcp)
 dotnet test Skylight.Tests\Skylight.Tests.csproj -c Release --no-build
 
-# Launch the desktop app
-.\Skylight.App\bin\Release\net8.0-windows\Skylight.App.exe
+# Launch the Goo desktop app
+.\Skylight.App\bin\Release\net10.0-windows\Skylight.App.exe
 ```
 
 ### First-Time Setup
@@ -162,9 +162,10 @@ Copy the ready-made snippet from **Settings & Themes → MCP Server**, or add th
 ```text
 Skylight.sln
 ├── Skylight.Core/          # Deployment engine, FOMOD parser, LOOT sorter, TES plugin parser,
-│   │                       # conflict graph, Vortex/JSON importers, Nexus client, Git checkpoints
-├── Skylight.App/           # Native Windows 11 WPF + WPF-UI desktop app, themes & Mini-Browser
+│                           # conflict graph, Vortex/JSON importers, Nexus client, Git checkpoints
+├── Skylight.App/           # Declarative C# + Goo + Goo.Widgets desktop UI (.NET 10, Vulkan/CPU)
+├── Skylight.MiniBrowser/   # Isolated WebView2 Mini-Browser & FOMOD helper window
 ├── Skylight.Mcp/           # Stdio JSON-RPC 2.0 MCP server exposing 31 tools
 ├── Skylight.Tests/         # xUnit test suite covering Core services and MCP protocol
-└── docs/screenshots/       # App screenshots embedded in README
+└── docs/screenshots/       # Live Goo UI screenshots embedded in README
 ```

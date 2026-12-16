@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -53,13 +54,24 @@ public static class ConflictAnalyzer
         }
     }
 
+    private static readonly ConcurrentDictionary<string, List<string>> ModFilesCache = new(StringComparer.OrdinalIgnoreCase);
+
+    public static void InvalidateModCache(string? sourcePath = null)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath))
+            ModFilesCache.Clear();
+        else
+            ModFilesCache.TryRemove(sourcePath, out _);
+    }
+
     public static Task<OverrideGraph> AnalyzeAsync(
         IEnumerable<ModEntry> mods,
         bool includeDisabledNodes = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool useCache = false)
     {
         var snapshot = mods.ToList();
-        return Task.Run(() => Analyze(snapshot, includeDisabledNodes), cancellationToken);
+        return Task.Run(() => Analyze(snapshot, includeDisabledNodes, useCache), cancellationToken);
     }
 
     public static Task RefreshModStatsAsync(IEnumerable<ModEntry> mods, CancellationToken cancellationToken = default)
@@ -76,7 +88,7 @@ public static class ConflictAnalyzer
         }, cancellationToken);
     }
 
-    public static OverrideGraph Analyze(IEnumerable<ModEntry> mods, bool includeDisabledNodes = false)
+    public static OverrideGraph Analyze(IEnumerable<ModEntry> mods, bool includeDisabledNodes = false, bool useCache = false)
     {
         var allMods = mods.OrderBy(m => m.Priority).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
         var enabledMods = allMods.Where(m => m.Enabled).ToList();
@@ -85,9 +97,18 @@ public static class ConflictAnalyzer
         var enumeratedPerMod = new List<string>[enabledMods.Count];
         Parallel.For(0, enabledMods.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount * 2, 4, 16) }, i =>
         {
+            var src = enabledMods[i].SourcePath;
+            if (useCache && !string.IsNullOrWhiteSpace(src) && ModFilesCache.TryGetValue(src, out var cached))
+            {
+                enumeratedPerMod[i] = cached;
+                return;
+            }
+
             var list = new List<string>();
-            foreach (var (relPath, _) in EnumerateModFiles(enabledMods[i].SourcePath))
+            foreach (var (relPath, _) in EnumerateModFiles(src))
                 list.Add(relPath);
+            if (!string.IsNullOrWhiteSpace(src))
+                ModFilesCache[src] = list;
             enumeratedPerMod[i] = list;
         });
 
@@ -263,5 +284,7 @@ public static class ConflictAnalyzer
         mod.FileCount = count;
         mod.TotalBytes = bytes;
         mod.Plugins = plugins.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+        if (!string.IsNullOrWhiteSpace(mod.SourcePath))
+            InvalidateModCache(mod.SourcePath);
     }
 }

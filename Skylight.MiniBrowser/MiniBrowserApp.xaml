@@ -1,0 +1,24 @@
+<Application x:Class="Skylight.App.MiniBrowserApp"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Dark" />
+                <ui:ControlsDictionary />
+            </ResourceDictionary.MergedDictionaries>
+
+            <SolidColorBrush x:Key="SkylightSurfaceBrush" Color="#0E131B" />
+            <SolidColorBrush x:Key="SkylightRailBrush" Color="#141B26" />
+            <SolidColorBrush x:Key="SkylightCardBrush" Color="#18202D" />
+            <SolidColorBrush x:Key="SkylightConsoleBrush" Color="#0B0F16" />
+            <SolidColorBrush x:Key="SkylightBorderBrush" Color="#2C394E" />
+            <SolidColorBrush x:Key="SkylightTextPrimaryBrush" Color="#E8EEF7" />
+            <SolidColorBrush x:Key="SkylightTextSecondaryBrush" Color="#9AA8BE" />
+            <SolidColorBrush x:Key="SkylightAccentBrush" Color="#3B82F6" />
+            <SolidColorBrush x:Key="SkylightBarTrackBrush" Color="#1F2937" />
+            <SolidColorBrush x:Key="SkylightDownloadBrush" Color="#3B82F6" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

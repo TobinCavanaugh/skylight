@@ -1028,6 +1028,89 @@ public sealed class SkylightCoreAndMcpTests : IDisposable
         Assert.Contains("Weightless.dll", text);
     }
 
+    [Fact]
+    public async Task Profiles_IsolateModStatesAndPerProfileThemesAsync()
+    {
+        var settings = CreateTempSettings();
+        settings.Theme = "Midnight";
+
+        var state = new SkylightWorkspaceState
+        {
+            ActiveProfileName = "Default",
+            Settings = settings,
+            Mods = new List<ModEntry>
+            {
+                new() { Id = "m1", Name = "Mod One", Enabled = true, Priority = 0, Category = "Bug Fixes & Core" },
+                new() { Id = "m2", Name = "Mod Two", Enabled = false, Priority = 1, Category = "General" }
+            }
+        };
+
+        var statePath = Path.Combine(_tempRoot, "profile_state.json");
+        await JsonProfileService.SaveWorkspaceAsync(state, statePath);
+
+        // Create second profile with its own theme and isolated toggle states
+        var combat = JsonProfileService.CreateProfile(state, "Combat Overhaul", "Dwemer", copyCurrentSetup: true, switchTo: true);
+        Assert.Equal("Combat Overhaul", state.ActiveProfileName);
+        Assert.Equal("Dwemer", state.Settings.Theme);
+        Assert.Equal("Dwemer", combat.Theme);
+
+        // Modify mod toggles in Combat Overhaul
+        state.Mods.First(m => m.Id == "m1").Enabled = false;
+        state.Mods.First(m => m.Id == "m2").Enabled = true;
+
+        // Switch back to Default -> restores original mods and Midnight theme
+        JsonProfileService.SwitchProfile(state, "Default");
+        Assert.Equal("Default", state.ActiveProfileName);
+        Assert.Equal("Midnight", state.Settings.Theme);
+        Assert.True(state.Mods.First(m => m.Id == "m1").Enabled);
+        Assert.False(state.Mods.First(m => m.Id == "m2").Enabled);
+
+        // Switch to Combat Overhaul -> restores swapped toggles and Dwemer theme
+        JsonProfileService.SwitchProfile(state, "Combat Overhaul");
+        Assert.Equal("Dwemer", state.Settings.Theme);
+        Assert.False(state.Mods.First(m => m.Id == "m1").Enabled);
+        Assert.True(state.Mods.First(m => m.Id == "m2").Enabled);
+
+        // Reload persisted state from disk cleanly
+        await JsonProfileService.SaveWorkspaceAsync(state, statePath);
+        var loaded = await JsonProfileService.LoadWorkspaceAsync(statePath);
+        Assert.Equal(2, loaded.Profiles.Count);
+        Assert.Equal("Combat Overhaul", loaded.ActiveProfileName);
+        Assert.Equal("Dwemer", loaded.Settings.Theme);
+
+        // Rename & Delete safety
+        JsonProfileService.RenameProfile(loaded, "Combat Overhaul", "Combat V2");
+        Assert.Equal("Combat V2", loaded.ActiveProfileName);
+        var activeAfterDelete = JsonProfileService.DeleteProfile(loaded, "Combat V2");
+        Assert.Equal("Default", activeAfterDelete);
+        Assert.Equal("Midnight", loaded.Settings.Theme);
+        Assert.Throws<InvalidOperationException>(() => JsonProfileService.DeleteProfile(loaded, "Default"));
+    }
+
+    [Fact]
+    public void ConflictAnalyzer_CachedFastToggleMatchesUncached()
+    {
+        var modA = Path.Combine(_tempRoot, "CacheModA");
+        var modB = Path.Combine(_tempRoot, "CacheModB");
+        Directory.CreateDirectory(Path.Combine(modA, "textures"));
+        Directory.CreateDirectory(Path.Combine(modB, "textures"));
+        File.WriteAllText(Path.Combine(modA, "textures", "a.dds"), "A");
+        File.WriteAllText(Path.Combine(modB, "textures", "a.dds"), "B");
+
+        var mods = new List<ModEntry>
+        {
+            new() { Id = "ca", Name = "CacheModA", Enabled = true, Priority = 0, SourcePath = modA },
+            new() { Id = "cb", Name = "CacheModB", Enabled = true, Priority = 1, SourcePath = modB }
+        };
+
+        var cached1 = ConflictAnalyzer.Analyze(mods, useCache: true);
+        Assert.Single(cached1.Conflicts);
+
+        mods[1].Enabled = false;
+        var cached2 = ConflictAnalyzer.Analyze(mods, useCache: true);
+        Assert.Empty(cached2.Conflicts);
+    }
+
     private sealed class StubHttpHandler : HttpMessageHandler
     {
         private readonly string _json;

@@ -51,10 +51,15 @@ public static class JsonProfileService
             state.Settings.ConfigHistoryPath = PathDetector.CreateDefaultSettings().ConfigHistoryPath;
         if (state.Settings.LaunchTargets == null || state.Settings.LaunchTargets.Count == 0)
             state.Settings.LaunchTargets = PathDetector.DetectDefaultLaunchTargets(state.Settings);
-        if (state.Settings.Categories == null || state.Settings.Categories.Count == 0)
-            state.Settings.Categories = PathDetector.CreateDefaultCategories();
+        state.Settings.Categories ??= PathDetector.CreateDefaultCategories();
+        state.Settings.ModColumnWidths ??= new Dictionary<string, double>();
+        state.Settings.HiddenModColumns ??= new List<string>();
+        if (!state.Settings.ShowModCategories && !state.Settings.HiddenModColumns.Contains("cat", StringComparer.OrdinalIgnoreCase))
+            state.Settings.HiddenModColumns.Add("cat");
+        state.Profiles ??= new List<ModProfileSnapshot>();
 
         NormalizePriorities(state.Mods);
+        EnsureDefaultProfile(state);
         return state;
     }
 
@@ -66,10 +71,249 @@ public static class JsonProfileService
             Directory.CreateDirectory(dir);
 
         NormalizePriorities(state.Mods);
+        SyncActiveProfileSnapshot(state);
         var json = JsonSerializer.Serialize(state, SerializerOptions);
         var tempPath = path + ".tmp";
         await File.WriteAllTextAsync(tempPath, json, cancellationToken);
         File.Move(tempPath, path, overwrite: true);
+    }
+
+    public static void EnsureDefaultProfile(SkylightWorkspaceState state)
+    {
+        state.Profiles ??= new List<ModProfileSnapshot>();
+        if (string.IsNullOrWhiteSpace(state.ActiveProfileName))
+            state.ActiveProfileName = "Default";
+
+        var active = state.Profiles.FirstOrDefault(p => p.Name.Equals(state.ActiveProfileName, StringComparison.OrdinalIgnoreCase));
+        if (active == null)
+        {
+            SyncActiveProfileSnapshot(state);
+        }
+        else if (!string.IsNullOrWhiteSpace(active.Theme))
+        {
+            state.Settings.Theme = active.Theme;
+        }
+    }
+
+    public static ModProfileSnapshot SyncActiveProfileSnapshot(SkylightWorkspaceState state)
+    {
+        state.Profiles ??= new List<ModProfileSnapshot>();
+        if (string.IsNullOrWhiteSpace(state.ActiveProfileName))
+            state.ActiveProfileName = "Default";
+
+        var snapshot = state.Profiles.FirstOrDefault(p => p.Name.Equals(state.ActiveProfileName, StringComparison.OrdinalIgnoreCase));
+        if (snapshot == null)
+        {
+            snapshot = new ModProfileSnapshot
+            {
+                Name = state.ActiveProfileName,
+                Theme = string.IsNullOrWhiteSpace(state.Settings.Theme) ? "Midnight" : state.Settings.Theme
+            };
+            state.Profiles.Add(snapshot);
+        }
+
+        snapshot.Theme = string.IsNullOrWhiteSpace(state.Settings.Theme) ? snapshot.Theme : state.Settings.Theme;
+        snapshot.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        snapshot.ModStates = state.Mods
+            .OrderBy(m => m.Priority)
+            .Select(m => new ProfileModSnapshot
+            {
+                ModId = m.Id,
+                Enabled = m.Enabled,
+                Priority = m.Priority,
+                Category = m.Category,
+                ColorHex = m.ColorHex,
+                Notes = m.Notes
+            })
+            .ToList();
+        snapshot.PluginOrder = state.PluginOrder
+            .OrderBy(p => p.LoadOrder)
+            .Select(p => new PluginLoadEntry
+            {
+                FileName = p.FileName,
+                Enabled = p.Enabled,
+                LoadOrder = p.LoadOrder
+            })
+            .ToList();
+        snapshot.LootCustomRules = state.LootCustomRules
+            .Select(r => new LootRule
+            {
+                Plugin = r.Plugin,
+                After = new List<string>(r.After),
+                Requirements = new List<string>(r.Requirements),
+                Incompatibilities = new List<string>(r.Incompatibilities),
+                Group = r.Group
+            })
+            .ToList();
+
+        return snapshot;
+    }
+
+    public static ModProfileSnapshot SwitchProfile(SkylightWorkspaceState state, string targetProfileName)
+    {
+        if (string.IsNullOrWhiteSpace(targetProfileName))
+            throw new InvalidOperationException("Profile name cannot be empty.");
+
+        EnsureDefaultProfile(state);
+        if (!state.ActiveProfileName.Equals(targetProfileName, StringComparison.OrdinalIgnoreCase))
+            SyncActiveProfileSnapshot(state);
+
+        var target = state.Profiles.FirstOrDefault(p => p.Name.Equals(targetProfileName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Profile '{targetProfileName}' does not exist.");
+
+        state.ActiveProfileName = target.Name;
+        if (!string.IsNullOrWhiteSpace(target.Theme))
+            state.Settings.Theme = target.Theme;
+
+        var byId = target.ModStates.ToDictionary(s => s.ModId, StringComparer.OrdinalIgnoreCase);
+        int nextTrailingPriority = target.ModStates.Count > 0 ? target.ModStates.Max(s => s.Priority) + 1 : 0;
+
+        foreach (var mod in state.Mods.OrderBy(m => m.Priority))
+        {
+            if (byId.TryGetValue(mod.Id, out var snap))
+            {
+                mod.Enabled = snap.Enabled;
+                mod.Priority = snap.Priority;
+                if (!string.IsNullOrWhiteSpace(snap.Category))
+                    mod.Category = snap.Category;
+                mod.ColorHex = snap.ColorHex;
+                mod.Notes = snap.Notes;
+            }
+            else
+            {
+                mod.Enabled = false;
+                mod.Priority = nextTrailingPriority++;
+            }
+        }
+
+        NormalizePriorities(state.Mods);
+
+        state.PluginOrder = target.PluginOrder
+            .OrderBy(p => p.LoadOrder)
+            .Select(p => new PluginLoadEntry
+            {
+                FileName = p.FileName,
+                Enabled = p.Enabled,
+                LoadOrder = p.LoadOrder
+            })
+            .ToList();
+
+        state.LootCustomRules = target.LootCustomRules
+            .Select(r => new LootRule
+            {
+                Plugin = r.Plugin,
+                After = new List<string>(r.After),
+                Requirements = new List<string>(r.Requirements),
+                Incompatibilities = new List<string>(r.Incompatibilities),
+                Group = r.Group
+            })
+            .ToList();
+
+        return target;
+    }
+
+    public static ModProfileSnapshot CreateProfile(
+        SkylightWorkspaceState state,
+        string profileName,
+        string? themeId = null,
+        bool copyCurrentSetup = true,
+        bool switchTo = true)
+    {
+        var trimmed = profileName.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+            throw new InvalidOperationException("Profile name cannot be empty.");
+
+        EnsureDefaultProfile(state);
+        SyncActiveProfileSnapshot(state);
+
+        if (state.Profiles.Any(p => p.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"A profile named '{trimmed}' already exists.");
+
+        var resolvedTheme = string.IsNullOrWhiteSpace(themeId) ? state.Settings.Theme : themeId.Trim();
+        var created = new ModProfileSnapshot
+        {
+            Name = trimmed,
+            Theme = string.IsNullOrWhiteSpace(resolvedTheme) ? "Midnight" : resolvedTheme,
+            UpdatedAtUtc = DateTimeOffset.UtcNow,
+            ModStates = state.Mods
+                .OrderBy(m => m.Priority)
+                .Select(m => new ProfileModSnapshot
+                {
+                    ModId = m.Id,
+                    Enabled = copyCurrentSetup && m.Enabled,
+                    Priority = m.Priority,
+                    Category = m.Category,
+                    ColorHex = m.ColorHex,
+                    Notes = m.Notes
+                })
+                .ToList(),
+            PluginOrder = copyCurrentSetup
+                ? state.PluginOrder.Select(p => new PluginLoadEntry { FileName = p.FileName, Enabled = p.Enabled, LoadOrder = p.LoadOrder }).ToList()
+                : new List<PluginLoadEntry>(),
+            LootCustomRules = copyCurrentSetup
+                ? state.LootCustomRules.Select(r => new LootRule { Plugin = r.Plugin, After = new List<string>(r.After), Requirements = new List<string>(r.Requirements), Incompatibilities = new List<string>(r.Incompatibilities), Group = r.Group }).ToList()
+                : new List<LootRule>()
+        };
+
+        state.Profiles.Add(created);
+        if (switchTo)
+            SwitchProfile(state, created.Name);
+
+        return created;
+    }
+
+    public static void RenameProfile(SkylightWorkspaceState state, string currentName, string newName)
+    {
+        var trimmed = newName.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+            throw new InvalidOperationException("Profile name cannot be empty.");
+
+        EnsureDefaultProfile(state);
+        var target = state.Profiles.FirstOrDefault(p => p.Name.Equals(currentName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Profile '{currentName}' not found.");
+
+        if (!currentName.Equals(trimmed, StringComparison.OrdinalIgnoreCase) &&
+            state.Profiles.Any(p => p.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException($"A profile named '{trimmed}' already exists.");
+        }
+
+        bool wasActive = state.ActiveProfileName.Equals(target.Name, StringComparison.OrdinalIgnoreCase);
+        target.Name = trimmed;
+        target.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        if (wasActive)
+            state.ActiveProfileName = trimmed;
+    }
+
+    public static void SetProfileTheme(SkylightWorkspaceState state, string profileName, string themeId)
+    {
+        EnsureDefaultProfile(state);
+        var target = state.Profiles.FirstOrDefault(p => p.Name.Equals(profileName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Profile '{profileName}' not found.");
+
+        target.Theme = themeId;
+        target.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        if (state.ActiveProfileName.Equals(target.Name, StringComparison.OrdinalIgnoreCase))
+            state.Settings.Theme = themeId;
+    }
+
+    public static string DeleteProfile(SkylightWorkspaceState state, string profileName)
+    {
+        EnsureDefaultProfile(state);
+        if (state.Profiles.Count <= 1)
+            throw new InvalidOperationException("Cannot delete the last remaining profile.");
+
+        var target = state.Profiles.FirstOrDefault(p => p.Name.Equals(profileName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Profile '{profileName}' not found.");
+
+        if (state.ActiveProfileName.Equals(target.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            var fallback = state.Profiles.First(p => !p.Name.Equals(target.Name, StringComparison.OrdinalIgnoreCase));
+            SwitchProfile(state, fallback.Name);
+        }
+
+        state.Profiles.RemoveAll(p => p.Name.Equals(profileName, StringComparison.OrdinalIgnoreCase));
+        return state.ActiveProfileName;
     }
 
     public static string ExportProfileToJson(SkylightWorkspaceState state, IEnumerable<PluginEntry>? currentPlugins = null, string? profileName = null)
