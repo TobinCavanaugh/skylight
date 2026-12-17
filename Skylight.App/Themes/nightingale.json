@@ -1,0 +1,29 @@
+{
+  "id": "Nightingale",
+  "name": "Nightingale Plum",
+  "description": "Deep twilight violet with crisp amethyst highlights",
+  "light": false,
+  "rounding": "default",
+  "cornerRadius": 8,
+  "colors": {
+    "surface": "#100E18",
+    "rail": "#161322",
+    "card": "#1D192D",
+    "header": "#26203A",
+    "rowAlt": "#151221",
+    "hover": "#2E2646",
+    "selection": "#43306E",
+    "border": "#362C52",
+    "subtleBorder": "#241D38",
+    "input": "#14111F",
+    "console": "#0B0912",
+    "text": "#F1EEFA",
+    "mutedText": "#A89DC6",
+    "code": "#C4B5FD",
+    "accent": "#A78BFA",
+    "onAccent": "#1E1038",
+    "win": "#4ADE80",
+    "loss": "#FB7185",
+    "warning": "#FBBF24"
+  }
+}

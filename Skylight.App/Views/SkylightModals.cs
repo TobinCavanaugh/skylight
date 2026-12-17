@@ -98,7 +98,7 @@ internal static class SkylightModalFrame
                 BackgroundColor = p.Card,
                 BorderColor = p.Border,
                 BorderWidth = 1,
-                BorderRadius = 10,
+                BorderRadius = p.Radius(10),
                 Padding = new Edges(14, 16),
                 Overflow = Overflow.Hidden
             },
@@ -223,7 +223,7 @@ public sealed class LaunchConfigModalCell : Cell<GooUiContext>
                     [
                         new Container
                         {
-                            DefaultStyle = new Style { Flex = 1, MinHeight = 0, BackgroundColor = p.Input, BorderColor = p.Border, BorderWidth = 1, BorderRadius = 6 },
+                            DefaultStyle = new Style { Flex = 1, MinHeight = 0, BackgroundColor = p.Input, BorderColor = p.Border, BorderWidth = 1, BorderRadius = p.Radius(6) },
                             Children =
                             [
                                 new ListView
@@ -232,7 +232,7 @@ public sealed class LaunchConfigModalCell : Cell<GooUiContext>
                                     SelectedId = _selectedId,
                                     SelectionMode = SelectionMode.Single,
                                     Density = Density.Compact,
-                                    Style = new Style { Width = Length.Percent(100), Height = Length.Percent(100) },
+                                    Style = SkylightUi.FramelessList(),
                                     OnSelect = (Action<string?>)(id => { _selectedId = id; Rebuild(); })
                                 }
                             ]
@@ -312,7 +312,7 @@ public sealed class LaunchConfigModalCell : Cell<GooUiContext>
                         BackgroundColor = p.Surface,
                         BorderColor = p.Border,
                         BorderWidth = 1,
-                        BorderRadius = 8,
+                        BorderRadius = p.Radius(8),
                         Padding = 12
                     },
                     Children = [editorFields]
@@ -479,7 +479,7 @@ public sealed class CategoryEditorModalCell : Cell<GooUiContext>
         {
             Id = c.Name,
             Label = c.Name,
-            Leading = new Container { DefaultStyle = new Style { Width = 12, Height = 12, BorderRadius = 6, BackgroundColor = GooThemeService.ParseHex(c.ColorHex, p.Accent) } }
+            Leading = new Container { DefaultStyle = new Style { Width = 12, Height = 12, BorderRadius = p.Radius(6), BackgroundColor = GooThemeService.ParseHex(c.ColorHex, p.Accent) } }
         }).ToList();
 
         var swatches = SwatchHexes.Select(hex =>
@@ -491,7 +491,7 @@ public sealed class CategoryEditorModalCell : Cell<GooUiContext>
                 {
                     Width = 26,
                     Height = 26,
-                    BorderRadius = 6,
+                    BorderRadius = p.Radius(6),
                     BackgroundColor = c,
                     BorderColor = string.Equals(cur?.ColorHex, hex, StringComparison.OrdinalIgnoreCase) ? p.TextPrimary : p.Border,
                     BorderWidth = string.Equals(cur?.ColorHex, hex, StringComparison.OrdinalIgnoreCase) ? 2 : 1,
@@ -532,7 +532,7 @@ public sealed class CategoryEditorModalCell : Cell<GooUiContext>
                     [
                         new Container
                         {
-                            DefaultStyle = new Style { Flex = 1, MinHeight = 0, BackgroundColor = p.Input, BorderColor = p.Border, BorderWidth = 1, BorderRadius = 6 },
+                            DefaultStyle = new Style { Flex = 1, MinHeight = 0, BackgroundColor = p.Input, BorderColor = p.Border, BorderWidth = 1, BorderRadius = p.Radius(6) },
                             Children =
                             [
                                 new ListView
@@ -541,7 +541,7 @@ public sealed class CategoryEditorModalCell : Cell<GooUiContext>
                                     SelectedId = _selectedName,
                                     SelectionMode = SelectionMode.Single,
                                     Density = Density.Compact,
-                                    Style = new Style { Width = Length.Percent(100), Height = Length.Percent(100) },
+                                    Style = SkylightUi.FramelessList(),
                                     OnSelect = (Action<string?>)(n => { _selectedName = n; Rebuild(); })
                                 }
                             ]
@@ -570,7 +570,7 @@ public sealed class CategoryEditorModalCell : Cell<GooUiContext>
                         BackgroundColor = p.Surface,
                         BorderColor = p.Border,
                         BorderWidth = 1,
-                        BorderRadius = 8,
+                        BorderRadius = p.Radius(8),
                         Padding = 12
                     },
                     Children =
@@ -599,7 +599,7 @@ public sealed class CategoryEditorModalCell : Cell<GooUiContext>
                                         Children =
                                         [
                                             new TextField { Label = "Color Hex (#RRGGBB)", Value = cur.ColorHex, Density = Density.Compact, Style = new Style { Flex = 1, MinWidth = 0 }, OnChange = (Action<string>)(v => { cur.ColorHex = v; Rebuild(); }) },
-                                            new Container { DefaultStyle = new Style { Width = 32, Height = 32, BorderRadius = 6, BackgroundColor = GooThemeService.ParseHex(cur.ColorHex, p.Accent), BorderColor = p.Border, BorderWidth = 1 } }
+                                            new Container { DefaultStyle = new Style { Width = 32, Height = 32, BorderRadius = p.Radius(6), BackgroundColor = GooThemeService.ParseHex(cur.ColorHex, p.Accent), BorderColor = p.Border, BorderWidth = 1 } }
                                         ]
                                     },
                                     new Text { Content = "Preset Swatches", FontSize = 12, FontWeight = 500, Color = p.TextSecondary },
@@ -721,7 +721,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
                     {
                         Width = 12,
                         Height = 12,
-                        BorderRadius = 6,
+                        BorderRadius = p.Radius(6),
                         BackgroundColor = th.Accent,
                         BorderColor = isActive ? p.TextPrimary : th.Border,
                         BorderWidth = isActive ? 2 : 1
@@ -788,7 +788,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
                                     Label = "Rename Profile",
                                     Value = _renameText,
                                     Density = Density.Compact,
-                                    Style = new Style { Flex = 1, MinWidth = 120 },
+                                    Style = new Style { Width = Length.Percent(100) },
                                     OnChange = (Action<string>)(v => { _renameText = v; Rebuild(); })
                                 },
                                 "Enter a new name for the selected profile",
@@ -834,7 +834,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
                                     Value = _newName,
                                     Placeholder = "New profile name...",
                                     Density = Density.Compact,
-                                    Style = new Style { Flex = 1, MinWidth = 130 },
+                                    Style = new Style { Width = Length.Percent(100) },
                                     OnChange = (Action<string>)(v => { _newName = v; Rebuild(); })
                                 },
                                 "Name for the new mod & theme profile",
@@ -909,7 +909,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
                     [
                         new Container
                         {
-                            DefaultStyle = new Style { Flex = 1, MinHeight = 0, BackgroundColor = p.Input, BorderColor = p.Border, BorderWidth = 1, BorderRadius = 6 },
+                            DefaultStyle = new Style { Flex = 1, MinHeight = 0, BackgroundColor = p.Input, BorderColor = p.Border, BorderWidth = 1, BorderRadius = p.Radius(6) },
                             Children =
                             [
                                 new ListView
@@ -919,7 +919,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
                                     SelectionMode = SelectionMode.Single,
                                     Density = Density.Compact,
                                     RowHeight = 44,
-                                    Style = new Style { Width = Length.Percent(100), Height = Length.Percent(100) },
+                                    Style = SkylightUi.FramelessList(),
                                     OnSelect = (Action<string?>)(n => { _selectedProfile = n; Rebuild(); })
                                 }
                             ]
@@ -953,7 +953,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
                         BackgroundColor = p.Surface,
                         BorderColor = p.Border,
                         BorderWidth = 1,
-                        BorderRadius = 8,
+                        BorderRadius = p.Radius(8),
                         Padding = 12
                     },
                     Children = [rightPane]
@@ -981,7 +981,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
         await Props.Controller.SwitchProfileAsync(name);
         Props.MainWindow.Post(() =>
         {
-            GooThemeService.ApplyToWindow(Props.MainWindow, Props.Controller.State.Settings.Theme);
+            GooThemeService.ApplyToWindow(Props.MainWindow, Props.Controller.State.Settings.Theme, Props.Controller.State.Settings.DisableRounding);
             _selectedProfile = name;
             Props.ShowToast("Profile switched", $"Now using '{name}'.", Tone.Info);
             Rebuild();
@@ -1011,7 +1011,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
         Props.MainWindow.Post(() =>
         {
             if (profileName.Equals(Props.Controller.State.ActiveProfileName, StringComparison.OrdinalIgnoreCase))
-                GooThemeService.ApplyToWindow(Props.MainWindow, themeId);
+                GooThemeService.ApplyToWindow(Props.MainWindow, themeId, Props.Controller.State.Settings.DisableRounding);
             Rebuild();
         });
     }
@@ -1025,7 +1025,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
             {
                 _selectedProfile = created.Name;
                 _newName = string.Empty;
-                GooThemeService.ApplyToWindow(Props.MainWindow, created.Theme);
+                GooThemeService.ApplyToWindow(Props.MainWindow, created.Theme, Props.Controller.State.Settings.DisableRounding);
                 Props.ShowToast("Profile created", $"Switched to '{created.Name}' ({created.Theme}).", Tone.Success);
                 Rebuild();
             });
@@ -1047,7 +1047,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
             Props.MainWindow.Post(() =>
             {
                 _selectedProfile = active;
-                GooThemeService.ApplyToWindow(Props.MainWindow, Props.Controller.State.Settings.Theme);
+                GooThemeService.ApplyToWindow(Props.MainWindow, Props.Controller.State.Settings.Theme, Props.Controller.State.Settings.DisableRounding);
                 Rebuild();
             });
         }
@@ -1109,7 +1109,7 @@ public sealed class ColumnVisibilityModalCell : Cell<GooUiContext>
                         BackgroundColor = p.Surface,
                         BorderColor = p.Border,
                         BorderWidth = 1,
-                        BorderRadius = 6,
+                        BorderRadius = p.Radius(6),
                         Padding = new Edges(6, 10)
                     },
                     Children =
@@ -1393,6 +1393,15 @@ public sealed class FomodWizardModalCell : Cell<GooUiContext>
         base.Unmounting();
     }
 
+    private static string DescribeGroup(FomodGroupType type) => type switch
+    {
+        FomodGroupType.SelectExactlyOne => "choose one",
+        FomodGroupType.SelectAtMostOne => "choose one or none",
+        FomodGroupType.SelectAtLeastOne => "choose at least one",
+        FomodGroupType.SelectAll => "all included",
+        _ => "choose any"
+    };
+
     private void OnMetricsChanged(WindowMetrics _) => Props.MainWindow.Post(Rebuild);
 
     protected override Blob Build()
@@ -1467,7 +1476,7 @@ public sealed class FomodWizardModalCell : Cell<GooUiContext>
 
                     optBlobs.Add(new Container
                     {
-                        DefaultStyle = new Style { Padding = new Edges(3, 6), BorderRadius = 6, BackgroundColor = ReferenceEquals(_previewPlugin, plugin) ? p.Hover : Color.Transparent },
+                        DefaultStyle = new Style { Padding = new Edges(3, 6), BorderRadius = p.Radius(6), BackgroundColor = ReferenceEquals(_previewPlugin, plugin) ? p.Hover : Color.Transparent },
                         OnClick = (Action)(() => { _previewPlugin = capPlugin; Rebuild(); }),
                         Children = [new Row { Gap = 8, AlignItems = AlignItems.Center, FlexWrap = FlexWrap.Wrap, Children = rowChildren }]
                     });
@@ -1485,7 +1494,7 @@ public sealed class FomodWizardModalCell : Cell<GooUiContext>
                             Width = Length.Percent(100),
                             Children =
                             [
-                                new Text { Content = $"{group.Name}  [{group.Type}]", FontSize = 13, FontWeight = 600, Color = p.TextPrimary },
+                                new Text { Content = $"{group.Name}  ·  {DescribeGroup(group.Type)}", FontSize = 13, FontWeight = 600, Color = p.TextPrimary },
                                 .. optBlobs
                             ]
                         }
@@ -1589,7 +1598,7 @@ public sealed class FomodWizardModalCell : Cell<GooUiContext>
                                 },
                                 new Container
                                 {
-                                    DefaultStyle = new Style { Flex = 1.0, MinWidth = 0, Height = Length.Percent(100), BackgroundColor = p.Surface, BorderColor = p.Border, BorderWidth = 1, BorderRadius = 8, Padding = 12 },
+                                    DefaultStyle = new Style { Flex = 1.0, MinWidth = 0, Height = Length.Percent(100), BackgroundColor = p.Surface, BorderColor = p.Border, BorderWidth = 1, BorderRadius = p.Radius(8), Padding = 12 },
                                     Children =
                                     [
                                         new Column
@@ -1601,7 +1610,7 @@ public sealed class FomodWizardModalCell : Cell<GooUiContext>
                                             [
                                                 new Container
                                                 {
-                                                    DefaultStyle = new Style { Height = 175, Width = Length.Percent(100), BackgroundColor = p.Console, BorderColor = p.Border, BorderWidth = 1, BorderRadius = 6, AlignItems = AlignItems.Center, JustifyContent = JustifyContent.Center },
+                                                    DefaultStyle = new Style { Height = 175, Width = Length.Percent(100), BackgroundColor = p.Console, BorderColor = p.Border, BorderWidth = 1, BorderRadius = p.Radius(6), AlignItems = AlignItems.Center, JustifyContent = JustifyContent.Center },
                                                     Children = [previewImageBlob]
                                                 },
                                                 new Text { Content = _previewPlugin?.Name ?? "Select an option", FontSize = 14, FontWeight = 600, Color = p.TextPrimary, TextWrap = TextWrap.Wrap },

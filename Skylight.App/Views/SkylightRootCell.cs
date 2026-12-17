@@ -34,172 +34,16 @@ public sealed class SkylightRootCell : Cell
 
         var ctrl = ui.Controller;
         double winW = ui.MainWindow.NativeWidth > 0 ? ui.MainWindow.NativeWidth : 1280;
-        bool compact = ctrl.State.Settings.CompactSidebar || winW < 920;
+        bool compact = ctrl.State.Settings.CompactSidebar || winW < 1024;
 
-        int pendingCount = ctrl.State.DownloadQueue.Count(q => q.Status is "Pending" or "Downloading" or "Installing");
-        int failedCount = ctrl.State.DownloadQueue.Count(q => q.Status == "Failed");
+        int pendingDownloads = ctrl.State.DownloadQueue.Count(q => q.Status is "Pending" or "Downloading" or "Installing");
+        int failedDownloads = ctrl.State.DownloadQueue.Count(q => q.Status == "Failed");
+        int missingMasters = ctrl.Plugins.Count(pl => pl.Enabled && pl.MissingMasters.Count > 0);
+        int conflicts = ctrl.Graph.Conflicts.Count;
 
-        var navDefs = new (string Id, string Label, Blob Icon, string? Badge, string Tooltip)[]
-        {
-            ("mods", "Mods", SkylightIcons.Mods(p.TextPrimary), null, "Manage installed mods, priority load order, categories, and deploy"),
-            ("graph", "Override Graph", SkylightIcons.Graph(p.TextPrimary), null, "Inspect mod file overrides in an interactive node graph or matrix"),
-            ("plugins", "Plugins & LOOT", SkylightIcons.Plugins(p.TextPrimary), null, "Reorder .esm/.esl/.esp plugins, check masters, and run LOOT sorting"),
-            ("checkpoints", "Checkpoints", SkylightIcons.History(p.TextPrimary), null, "Browse Git snapshots of your mod/plugin config and revert safely"),
-            ("logs", "Logs & Crashes", SkylightIcons.Logs(p.TextPrimary), null, "Read SKSE64, Papyrus, CrashLogger, and Skylight diagnostic logs"),
-            ("nexus", "Nexus Mods", SkylightIcons.Cloud(p.TextPrimary),
-                pendingCount > 0 ? pendingCount.ToString() : (failedCount > 0 ? $"!{failedCount}" : null),
-                "Search Nexus Mods, manage queued downloads, or install nxm:// links"),
-            ("import", "Import / Export", SkylightIcons.ImportExport(p.TextPrimary), null, "Export/import JSON mod profiles or migrate setups from Vortex"),
-            ("settings", "Settings & Themes", SkylightIcons.Settings(p.TextPrimary), null, "Configure game folders, per-profile themes, Nexus key, and MCP")
-        };
-
-        var navWidgets = new List<Blob>();
-        foreach (var item in navDefs)
-        {
-            bool active = string.Equals(ui.ActiveNavId, item.Id, StringComparison.OrdinalIgnoreCase);
-            var navRowChildren = new List<Blob>();
-
-            if (active && !compact)
-            {
-                navRowChildren.Add(new Container
-                {
-                    DefaultStyle = new Style
-                    {
-                        Width = 3,
-                        Height = 15,
-                        BorderRadius = 2,
-                        BackgroundColor = p.Accent,
-                        FlexShrink = 0
-                    }
-                });
-            }
-
-            navRowChildren.Add(item.Icon);
-
-            if (!compact)
-            {
-                navRowChildren.Add(new Text
-                {
-                    Content = item.Label,
-                    FontSize = 13,
-                    FontWeight = active ? 600 : 500,
-                    Color = p.TextPrimary,
-                    Flex = 1,
-                    MinWidth = 0,
-                    TextWrap = TextWrap.NoWrap,
-                    TextMaxLines = 1,
-                    TextTrimming = TextTrimming.Ellipsis
-                });
-            }
-
-            if (!string.IsNullOrWhiteSpace(item.Badge))
-            {
-                navRowChildren.Add(new Container
-                {
-                    DefaultStyle = new Style
-                    {
-                        Padding = new Edges(1, 6),
-                        BorderRadius = 9,
-                        BackgroundColor = failedCount > 0 && pendingCount == 0 ? p.Loss : p.Accent,
-                        FlexShrink = 0
-                    },
-                    Children =
-                    [
-                        new Text
-                        {
-                            Content = item.Badge,
-                            FontSize = 10.5,
-                            FontWeight = 700,
-                            Color = p.OnAccent,
-                            TextWrap = TextWrap.NoWrap,
-                            TextMaxLines = 1
-                        }
-                    ]
-                });
-            }
-
-            var capturedId = item.Id;
-            var btn = new Container
-            {
-                DefaultStyle = new Style
-                {
-                    Width = Length.Percent(100),
-                    Padding = compact ? new Edges(8, 0) : new Edges(7, 9),
-                    BorderRadius = 6,
-                    BackgroundColor = active ? p.Selection : Color.Transparent,
-                    BorderColor = active ? p.Accent.WithAlpha(0.45) : Color.Transparent,
-                    BorderWidth = 1,
-                    Cursor = Cursor.Pointer
-                },
-                HoverStyle = active
-                    ? null
-                    : new Style { BackgroundColor = p.Hover },
-                OnClick = (Action)(() => ui.NavigateTo(capturedId)),
-                Children =
-                [
-                    new Row
-                    {
-                        Gap = compact ? 2 : 9,
-                        Width = Length.Percent(100),
-                        AlignItems = AlignItems.Center,
-                        JustifyContent = compact ? JustifyContent.Center : JustifyContent.Start,
-                        Children = navRowChildren
-                    }
-                ]
-            };
-
-            navWidgets.Add(SkylightUi.Tip(
-                btn,
-                item.Tooltip,
-                PortalPlacement.Right,
-                wrapperStyle: new Style { Width = Length.Percent(100) },
-                delayMs: 320));
-        }
-
-        Blob quickLaunchCard = BuildQuickLaunchCard(ui, p, compact);
-        Blob profileCard = BuildProfileCard(ui, p, compact);
-        Blob railFooter = BuildRailFooter(ui, p, compact, pendingCount);
-
-        Blob rail = new Container
-        {
-            DefaultStyle = new Style
-            {
-                Width = compact ? 68 : 228,
-                Height = Length.Percent(100),
-                BackgroundColor = p.Rail,
-                BorderEndColor = p.Border,
-                BorderEndWidth = 1,
-                Padding = new Edges(10, 8)
-            },
-            Children =
-            [
-                new Column
-                {
-                    Gap = 8,
-                    Width = Length.Percent(100),
-                    Height = Length.Percent(100),
-                    Children =
-                    [
-                        quickLaunchCard,
-                        profileCard,
-                        new Container
-                        {
-                            DefaultStyle = new Style { Flex = 1, MinHeight = 0, Width = Length.Percent(100), OverflowY = Overflow.Scroll },
-                            Children =
-                            [
-                                new Column
-                                {
-                                    Gap = 3,
-                                    Width = Length.Percent(100),
-                                    Children = navWidgets
-                                }
-                            ]
-                        },
-                        railFooter
-                    ]
-                }
-            ]
-        };
+        var rail = BuildRail(ui, p, compact, pendingDownloads, failedDownloads, missingMasters, conflicts, winW);
+        var topBar = BuildTopBar(ui, p, compact, winW);
+        var bottomBar = BuildBottomActivityBar(ui, p, conflicts);
 
         Blob activePage = ui.ActiveNavId switch
         {
@@ -216,36 +60,31 @@ public sealed class SkylightRootCell : Cell
         Blob mainBody = new Row
         {
             Width = Length.Percent(100),
-            Flex = 1,
-            MinHeight = 0,
+            Height = Length.Percent(100),
             Children =
             [
                 rail,
-                new Container
+                new Column
                 {
-                    DefaultStyle = new Style
-                    {
-                        Flex = 1,
-                        MinWidth = 0,
-                        Height = Length.Percent(100),
-                        BackgroundColor = p.Surface
-                    },
-                    Children = [activePage]
+                    Flex = 1,
+                    MinWidth = 0,
+                    Height = Length.Percent(100),
+                    BackgroundColor = p.Surface,
+                    Children =
+                    [
+                        topBar,
+                        new Container
+                        {
+                            DefaultStyle = new Style { Flex = 1, MinHeight = 0, Width = Length.Percent(100), BackgroundColor = p.Surface },
+                            Children = [activePage]
+                        },
+                        bottomBar
+                    ]
                 }
             ]
         };
 
-        Blob bottomBar = BuildBottomActivityBar(ui, p);
-
-        var rootLayers = new List<Blob>
-        {
-            new Column
-            {
-                Width = Length.Percent(100),
-                Height = Length.Percent(100),
-                Children = [mainBody, bottomBar]
-            }
-        };
+        var rootLayers = new List<Blob> { mainBody };
 
         if (ui.Toasts.Count > 0)
         {
@@ -269,26 +108,13 @@ public sealed class SkylightRootCell : Cell
             rootLayers.Add(Cell.Mount<GooUiContext, ModDetailsModalCell>(ui, "modal-mod-details"));
         if (ui.FomodModalOpen && ui.ActiveFomodPackage != null && ui.ActiveFomodEnv != null)
             rootLayers.Add(Cell.Mount<GooUiContext, FomodWizardModalCell>(ui, "modal-fomod"));
+        if (ui.InstallLinkModalOpen)
+            rootLayers.Add(Cell.Mount<GooUiContext, InstallLinkModalCell>(ui, "modal-install-link"));
+        if (ui.MiniBrowserModalOpen && ui.MiniBrowserTarget != null)
+            rootLayers.Add(Cell.Mount<GooUiContext, MiniBrowserModalCell>(ui, "modal-mini-browser"));
 
         if (ui.ConfirmOpen)
-        {
-            rootLayers.Add(new Dialog
-            {
-                Open = true,
-                Preset = ui.ConfirmShowCancel ? DialogPreset.Confirm : DialogPreset.Custom,
-                Tone = ui.ConfirmTone,
-                Title = ui.ConfirmTitle,
-                Content = new Text { Content = ui.ConfirmMessage, TextWrap = TextWrap.Wrap, Color = p.TextPrimary },
-                ConfirmText = ui.ConfirmButtonText,
-                CancelText = "Cancel",
-                Footer = ui.ConfirmShowCancel
-                    ? null
-                    : new Row { Children = [SkylightUi.Spacer(), new ActionButton(ui.ConfirmButtonText, (Action)(() => ui.ResolveConfirm(true)), ButtonVariant.Primary)] },
-                OnConfirm = (Action)(() => ui.ResolveConfirm(true)),
-                OnCancel = (Action)(() => ui.ResolveConfirm(false)),
-                OnOpenChange = (Action<bool>)(open => { if (!open) ui.ResolveConfirm(false); })
-            });
-        }
+            rootLayers.Add(SkylightUi.ConfirmDialog(ui, p));
 
         return new Container
         {
@@ -297,302 +123,665 @@ public sealed class SkylightRootCell : Cell
         };
     }
 
-    private static Blob BuildQuickLaunchCard(GooUiContext ui, SkylightThemePalette p, bool compact)
+    /* ======================================================================
+       Sidebar
+       ====================================================================== */
+
+    private static Blob BuildRail(
+        GooUiContext ui,
+        SkylightThemePalette p,
+        bool compact,
+        int pendingDownloads,
+        int failedDownloads,
+        int missingMasters,
+        int conflicts,
+        double winW)
     {
-        var pinned = ui.Controller.State.Settings.LaunchTargets
+        var ctrl = ui.Controller;
+        var settings = ctrl.State.Settings;
+
+        var primary = settings.LaunchTargets
             .Where(t => t.ShowInQuickLaunch)
             .OrderByDescending(t => t.IsPrimary)
-            .ToList();
+            .FirstOrDefault() ?? settings.LaunchTargets.FirstOrDefault();
 
-        var children = new List<Blob>
-        {
-            new Row
+        Blob launchButton = SkylightUi.Tip(
+            new Container
             {
-                Gap = 4,
-                AlignItems = AlignItems.Center,
-                Width = Length.Percent(100),
-                Children = compact
-                    ? [
-                        SkylightUi.Tip(
-                            new IconButton { Icon = SkylightIcons.Collapse(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Expand Sidebar", OnClick = (Action)(() => _ = ToggleCompactAsync(ui)) },
-                            "Expand navigation sidebar",
-                            PortalPlacement.Right)
-                      ]
-                    : [
-                        new Text { Content = "QUICK LAUNCH", FontSize = 10.5, FontWeight = 700, Color = p.TextSecondary, Flex = 1 },
-                        SkylightUi.Tip(
-                            new IconButton { Icon = SkylightIcons.Settings(p.TextPrimary, 14), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Configure Launch Targets", OnClick = (Action)(() => { ui.LaunchConfigOpen = true; ui.NotifyChanged(); }) },
-                            "Configure executable launch buttons",
-                            PortalPlacement.Right),
-                        SkylightUi.Tip(
-                            new IconButton { Icon = SkylightIcons.Collapse(p.TextPrimary, 14), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Collapse Sidebar", OnClick = (Action)(() => _ = ToggleCompactAsync(ui)) },
-                            "Collapse sidebar to compact icons",
-                            PortalPlacement.Right)
-                      ]
-            }
-        };
-
-        if (pinned.Count == 0)
-        {
-            children.Add(SkylightUi.Tip(
-                new ActionButton(compact ? "+" : "Add .exe", (Action)(() => { ui.LaunchConfigOpen = true; ui.NotifyChanged(); }), ButtonVariant.Primary)
+                DefaultStyle = new Style
                 {
-                    Density = Density.Compact,
-                    Style = new Style { Width = Length.Percent(100) }
+                    Width = 34,
+                    Height = 34,
+                    BorderRadius = p.Radius(10),
+                    BackgroundColor = p.Accent,
+                    AlignItems = AlignItems.Center,
+                    JustifyContent = JustifyContent.Center,
+                    FlexShrink = 0,
+                    Cursor = Cursor.Pointer,
+                    Opacity = ui.IsBusyDeployingOrLaunching ? 0.55 : 1
                 },
-                "Add SKSE64, Skyrim SE, or modding tools to Quick Launch",
-                PortalPlacement.Right,
-                new Style { Width = Length.Percent(100) }));
-        }
-        else
-        {
-            var primary = pinned[0];
-            children.Add(SkylightUi.Tip(
-                new ActionButton(compact ? "" : $"Launch {primary.Name}", (Action)(() => _ = LaunchTargetAsync(ui, primary)), ButtonVariant.Primary)
+                HoverStyle = new Style { BackgroundColor = Color.Lerp(p.Accent, Color.White, 0.12) },
+                OnClick = (Action)(() =>
                 {
-                    Leading = SkylightIcons.Play(p.OnAccent, 12),
-                    Density = Density.Compact,
-                    Disabled = ui.IsBusyDeployingOrLaunching,
-                    Style = new Style { Width = Length.Percent(100) }
-                },
-                $"Auto-deploys active mods & plugins, then launches {primary.Name} ({(string.IsNullOrWhiteSpace(primary.ExecutablePath) ? "Path not set" : primary.ExecutablePath)})",
-                PortalPlacement.Right,
-                new Style { Width = Length.Percent(100) }));
-
-            if (!compact && pinned.Count > 1)
-            {
-                var secondary = pinned.Skip(1).Select(t => SkylightUi.Tip(
-                    new ActionButton(t.Name, (Action)(() => _ = LaunchTargetAsync(ui, t)), ButtonVariant.Outline)
+                    if (primary != null)
+                        _ = LaunchTargetAsync(ui, primary);
+                    else
                     {
-                        Density = Density.Compact,
-                        Disabled = ui.IsBusyDeployingOrLaunching
-                    },
-                    $"Launch {t.Name} ({(string.IsNullOrWhiteSpace(t.ExecutablePath) ? "Path not set" : t.ExecutablePath)})",
-                    PortalPlacement.Right)).ToList();
-                children.Add(new Row { Gap = 4, FlexWrap = FlexWrap.Wrap, Children = secondary });
-            }
-        }
+                        ui.LaunchConfigOpen = true;
+                        ui.NotifyChanged();
+                    }
+                }),
+                Children = [SkylightIcons.Play(p.OnAccent, 17)]
+            },
+            primary != null ? $"Launch {primary.Name} (auto-deploys pending changes first)" : "Configure launch buttons",
+            PortalPlacement.Right);
 
-        return new Container
+        var brandChildren = new List<Blob> { launchButton };
+        if (!compact)
         {
-            DefaultStyle = GooThemeService.CardStyle(p, new Edges(8)),
-            Width = Length.Percent(100),
-            Children = [new Column { Gap = 6, Width = Length.Percent(100), Children = children }]
-        };
-    }
-
-    private static Blob BuildProfileCard(GooUiContext ui, SkylightThemePalette p, bool compact)
-    {
-        var state = ui.Controller.State;
-        var activeName = string.IsNullOrWhiteSpace(state.ActiveProfileName) ? "Default" : state.ActiveProfileName;
-
-        if (compact)
-        {
-            return SkylightUi.Tip(
-                new ActionButton(
-                    "",
-                    (Action)(() => { ui.ProfileManagerOpen = true; ui.NotifyChanged(); }),
-                    ButtonVariant.Outline)
-                {
-                    Leading = SkylightIcons.Profile(p.Accent, 15),
-                    Density = Density.Compact,
-                    AccessibilityName = $"Active Profile: {activeName}",
-                    Style = new Style { Width = Length.Percent(100) }
-                },
-                $"Active profile: {activeName} (theme: {p.DisplayName})\nClick to switch, create, or theme profiles",
-                PortalPlacement.Right,
-                new Style { Width = Length.Percent(100) });
-        }
-
-        var profileItems = state.Profiles
-            .Select(pr =>
+            brandChildren.Add(new Column
             {
-                var prTheme = GooThemeService.Resolve(pr.Theme);
-                return new SelectionItem(pr.Name, $"{pr.Name} • {prTheme.DisplayName}");
-            })
-            .ToList();
+                Gap = 0,
+                MinWidth = 0,
+                Flex = 1,
+                Children =
+                [
+                    new Text { Content = "Skylight", FontSize = 15, FontWeight = 700, Color = p.TextPrimary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+                    new Text { Content = "MOD MANAGER", FontSize = 10, FontWeight = 600, Color = p.TextSecondary, LetterSpacing = 0.8, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
+                ]
+            });
+        }
 
-        if (profileItems.Count == 0)
-            profileItems.Add(new SelectionItem(activeName, activeName));
+        Blob brand = new Row
+        {
+            Gap = 9,
+            AlignItems = AlignItems.Center,
+            Width = Length.Percent(100),
+            Padding = compact ? new Edges(2, 0, 6, 0) : new Edges(2, 6, 6, 6),
+            JustifyContent = compact ? JustifyContent.Center : JustifyContent.Start,
+            Children = brandChildren
+        };
+
+        var navChildren = new List<Blob>
+        {
+            BuildNavGroup(p, compact, "Library",
+            [
+                BuildNavItem(ui, p, compact, "mods", "Mods", SkylightIcons.Mods, null, null,
+                    "Manage installed mods, priority load order, categories, and deploy"),
+                BuildNavItem(ui, p, compact, "graph", "Override Graph", SkylightIcons.Graph,
+                    conflicts > 0 ? conflicts.ToString() : null, "warn",
+                    "Inspect mod file overrides in an interactive node graph or matrix"),
+                BuildNavItem(ui, p, compact, "plugins", "Plugins & LOOT", SkylightIcons.Plugins, null, null,
+                    "Reorder .esm/.esl/.esp plugins, check masters, and run LOOT sorting")
+            ]),
+            BuildNavGroup(p, compact, "Tools",
+            [
+                BuildNavItem(ui, p, compact, "checkpoints", "Checkpoints", SkylightIcons.History, null, null,
+                    "Browse Git snapshots of your mod/plugin config and revert safely"),
+                BuildNavItem(ui, p, compact, "logs", "Logs & Crashes", SkylightIcons.Logs,
+                    missingMasters > 0 ? "!" : null, "loss",
+                    "Read SKSE64, Papyrus, CrashLogger, and Skylight diagnostic logs"),
+                BuildNavItem(ui, p, compact, "nexus", "Nexus Mods", SkylightIcons.Cloud,
+                    pendingDownloads > 0 ? pendingDownloads.ToString() : (failedDownloads > 0 ? $"!{failedDownloads}" : null),
+                    failedDownloads > 0 && pendingDownloads == 0 ? "loss" : null,
+                    "Search Nexus Mods, manage queued downloads, or install nxm:// links")
+            ]),
+            BuildNavGroup(p, compact, "System",
+            [
+                BuildNavItem(ui, p, compact, "import", "Import / Export", SkylightIcons.ImportExport, null, null,
+                    "Export/import JSON mod profiles or migrate setups from Vortex")
+            ])
+        };
+
+        Blob settingsItem = BuildNavItem(ui, p, compact, "settings", "Settings & Themes", SkylightIcons.Settings, null, null,
+            "Configure game folders, themes, Nexus key, and MCP");
+
+        Blob collapseButton = SkylightUi.Tip(
+            new Container
+            {
+                DefaultStyle = new Style
+                {
+                    Width = Length.Percent(100),
+                    Height = 30,
+                    BorderRadius = p.Radius(6),
+                    AlignItems = AlignItems.Center,
+                    JustifyContent = JustifyContent.Center,
+                    Cursor = Cursor.Pointer
+                },
+                HoverStyle = new Style { BackgroundColor = p.Hover },
+                OnClick = (Action)(() => _ = ToggleCompactAsync(ui)),
+                Children =
+                [
+                    new Row
+                    {
+                        Gap = 6,
+                        AlignItems = AlignItems.Center,
+                        JustifyContent = JustifyContent.Center,
+                        Children = compact
+                            ? [SkylightIcons.Collapse(p.TextSecondary, 15)]
+                            : [
+                                SkylightIcons.Collapse(p.TextSecondary, 14),
+                                new Text { Content = "Collapse", FontSize = 11.5, FontWeight = 600, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
+                              ]
+                    }
+                ]
+            },
+            compact ? "Expand navigation sidebar" : "Collapse sidebar to icons",
+            PortalPlacement.Right,
+            new Style { Width = Length.Percent(100) });
 
         return new Container
         {
-            DefaultStyle = GooThemeService.CardStyle(p, new Edges(8)),
-            Width = Length.Percent(100),
+            DefaultStyle = new Style
+            {
+                Width = compact ? 64 : 232,
+                Height = Length.Percent(100),
+                BackgroundColor = p.Rail,
+                BorderEndColor = p.Border,
+                BorderEndWidth = 1,
+                Padding = compact ? new Edges(14, 8, 10, 8) : new Edges(14, 10, 10, 10),
+                FlexShrink = 0
+            },
             Children =
             [
                 new Column
                 {
-                    Gap = 6,
+                    Gap = 10,
                     Width = Length.Percent(100),
+                    Height = Length.Percent(100),
                     Children =
                     [
-                        new Row
+                        brand,
+                        new Container
                         {
-                            Gap = 4,
-                            AlignItems = AlignItems.Center,
+                            DefaultStyle = new Style { Flex = 1, MinHeight = 0, Width = Length.Percent(100), OverflowY = Overflow.Scroll },
+                            Children =
+                            [
+                                new Column { Gap = 14, Width = Length.Percent(100), Children = navChildren }
+                            ]
+                        },
+                        new Column
+                        {
+                            Gap = 6,
                             Width = Length.Percent(100),
                             Children =
                             [
-                                new Text { Content = "PROFILE", FontSize = 10.5, FontWeight = 700, Color = p.TextSecondary, Flex = 1 },
-                                SkylightUi.Tip(
-                                    new IconButton
-                                    {
-                                        Icon = SkylightIcons.Plus(p.TextPrimary, 13),
-                                        Variant = ButtonVariant.Outline,
-                                        Density = Density.Compact,
-                                        AccessibilityName = "New Profile",
-                                        OnClick = (Action)(() => { ui.ProfileManagerOpen = true; ui.NotifyChanged(); })
-                                    },
-                                    "Create, rename, duplicate, or theme profiles",
-                                    PortalPlacement.Right),
-                                SkylightUi.Tip(
-                                    new IconButton
-                                    {
-                                        Icon = SkylightIcons.Settings(p.TextPrimary, 13),
-                                        Variant = ButtonVariant.Outline,
-                                        Density = Density.Compact,
-                                        AccessibilityName = "Manage Profiles",
-                                        OnClick = (Action)(() => { ui.ProfileManagerOpen = true; ui.NotifyChanged(); })
-                                    },
-                                    "Manage profiles and assign a different theme to each profile",
-                                    PortalPlacement.Right)
+                                settingsItem,
+                                new Container { DefaultStyle = new Style { Height = 1, BackgroundColor = p.SubtleBorder, Width = Length.Percent(100), Margin = new Edges(4, 0) } },
+                                collapseButton
                             ]
-                        },
-                        SkylightUi.Tip(
-                            new ComboBox
-                            {
-                                Items = profileItems,
-                                SelectedId = activeName,
-                                Density = Density.Compact,
-                                Style = new Style { Width = Length.Percent(100) },
-                                OnSelect = (Action<string>)(name => _ = SwitchProfileAsync(ui, name))
-                            },
-                            $"Quick-switch active mod profile & its assigned theme ({activeName})",
-                            PortalPlacement.Right,
-                            new Style { Width = Length.Percent(100) })
+                        }
                     ]
                 }
             ]
         };
     }
 
-    private static Blob BuildRailFooter(GooUiContext ui, SkylightThemePalette p, bool compact, int pendingCount)
+    private static Blob BuildNavGroup(SkylightThemePalette p, bool compact, string label, Blob[] items)
     {
-        var items = new List<Blob>();
-
-        if (pendingCount > 0)
+        var children = new List<Blob>();
+        if (!compact)
         {
-            items.Add(SkylightUi.Tip(
-                new ActionButton(
-                    compact ? pendingCount.ToString() : (pendingCount == 1 ? "1 mod in queue" : $"{pendingCount} mods in queue"),
-                    (Action)(() => ui.NavigateTo("nexus")),
-                    ButtonVariant.Primary)
-                {
-                    Density = Density.Compact,
-                    Style = new Style { Width = Length.Percent(100) }
-                },
-                $"{pendingCount} Nexus mod download(s) waiting in queue — click to view",
-                PortalPlacement.Right,
-                new Style { Width = Length.Percent(100) }));
+            children.Add(new Text
+            {
+                Content = label.ToUpperInvariant(),
+                FontSize = 10,
+                FontWeight = 700,
+                Color = p.TextSecondary,
+                LetterSpacing = 0.9,
+                Padding = new Edges(0, 9, 4, 9),
+                TextWrap = TextWrap.NoWrap,
+                TextMaxLines = 1
+            });
         }
+        children.AddRange(items);
+        return new Column { Gap = 2, Width = Length.Percent(100), Children = children };
+    }
+
+    private static Blob BuildNavItem(
+        GooUiContext ui,
+        SkylightThemePalette p,
+        bool compact,
+        string id,
+        string label,
+        Func<Color, double, Blob> iconFactory,
+        string? badge,
+        string? badgeTone,
+        string tooltip)
+    {
+        bool active = string.Equals(ui.ActiveNavId, id, StringComparison.OrdinalIgnoreCase);
+        var rowChildren = new List<Blob>();
+
+        if (active && !compact)
+        {
+            rowChildren.Add(new Container
+            {
+                DefaultStyle = new Style { Width = 3, Height = 15, BorderRadius = p.Radius(2), BackgroundColor = p.Accent, FlexShrink = 0 }
+            });
+        }
+
+        rowChildren.Add(iconFactory(active ? p.Accent : p.TextSecondary, 16));
 
         if (!compact)
         {
-            var gamePath = ui.Controller.State.Settings.GamePath;
-            bool detected = !string.IsNullOrWhiteSpace(gamePath) && Directory.Exists(gamePath);
-            items.Add(SkylightUi.Tip(
-                new Column
-                {
-                    Gap = 2,
-                    Padding = new Edges(2, 4, 0, 4),
-                    Children =
-                    [
-                        new Text { Content = detected ? "Skyrim SE: Detected" : "Skyrim SE: Set path", FontSize = 11, Color = p.TextSecondary },
-                        new Text { Content = $"{ui.Controller.State.Mods.Count} mods • {ui.Controller.Graph.Conflicts.Count} conflicts", FontSize = 11, Color = p.TextSecondary, TextTrimming = TextTrimming.Ellipsis }
-                    ]
-                },
-                detected ? $"Skyrim path: {gamePath}" : "Set your Skyrim Special Edition folder in Settings",
-                PortalPlacement.Right,
-                new Style { Width = Length.Percent(100) }));
+            rowChildren.Add(new Text
+            {
+                Content = label,
+                FontSize = 12.5,
+                FontWeight = active ? 600 : 500,
+                Color = p.TextPrimary,
+                Flex = 1,
+                MinWidth = 0,
+                TextWrap = TextWrap.NoWrap,
+                TextMaxLines = 1,
+                TextTrimming = TextTrimming.Ellipsis
+            });
         }
 
-        return new Column { Gap = 6, Width = Length.Percent(100), Children = items };
+        if (!string.IsNullOrWhiteSpace(badge))
+        {
+            var bg = badgeTone == "loss" ? p.Loss.WithAlpha(0.18) : (badgeTone == "warn" ? p.Warning.WithAlpha(0.18) : p.Accent.WithAlpha(0.18));
+            var fg = badgeTone == "loss" ? p.Loss : (badgeTone == "warn" ? p.Warning : p.Accent);
+            rowChildren.Add(new Container
+            {
+                DefaultStyle = new Style
+                {
+                    Padding = new Edges(1, 6),
+                    BorderRadius = p.Radius(9),
+                    BackgroundColor = bg,
+                    FlexShrink = 0
+                },
+                Children =
+                [
+                    new Text { Content = badge, FontSize = 10, FontWeight = 700, Color = fg, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
+                ]
+            });
+        }
+
+        var btn = new Container
+        {
+            DefaultStyle = new Style
+            {
+                Width = Length.Percent(100),
+                Height = compact ? 36 : 34,
+                Padding = compact ? new Edges(0) : new Edges(0, 9),
+                BorderRadius = p.Radius(7),
+                BackgroundColor = active ? p.Selection : Color.Transparent,
+                BorderColor = active ? p.Accent.WithAlpha(0.45) : Color.Transparent,
+                BorderWidth = 1,
+                Cursor = Cursor.Pointer,
+                FlexDirection = FlexDirection.Row, AlignItems = AlignItems.Center,
+                JustifyContent = compact ? JustifyContent.Center : JustifyContent.Start
+            },
+            HoverStyle = active ? null : new Style { BackgroundColor = p.Hover },
+            OnClick = (Action)(() => ui.NavigateTo(id)),
+            Children =
+            [
+                new Row
+                {
+                    Gap = compact ? 0 : 10,
+                    Width = Length.Percent(100),
+                    AlignItems = AlignItems.Center,
+                    JustifyContent = compact ? JustifyContent.Center : JustifyContent.Start,
+                    Children = rowChildren
+                }
+            ]
+        };
+
+        return SkylightUi.Tip(
+            btn,
+            tooltip,
+            compact ? PortalPlacement.Right : PortalPlacement.Top,
+            new Style { Width = Length.Percent(100) },
+            320);
     }
 
-    private static Blob BuildBottomActivityBar(GooUiContext ui, SkylightThemePalette p)
+    /* ======================================================================
+       Top bar
+       ====================================================================== */
+
+    private static Blob BuildTopBar(GooUiContext ui, SkylightThemePalette p, bool compact, double winW)
+    {
+        var ctrl = ui.Controller;
+        var settings = ctrl.State.Settings;
+
+        var tools = settings.LaunchTargets
+            .Where(t => t.ShowInQuickLaunch && !t.IsPrimary)
+            .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var leftChildren = new List<Blob>();
+        foreach (var t in tools)
+        {
+            var target = t;
+            Blob icon = target.IconName switch
+            {
+                "Rocket" => SkylightIcons.Play(p.TextSecondary, 15),
+                "Window" => SkylightIcons.Window(p.TextSecondary, 15),
+                "Pencil" => SkylightIcons.Pencil(p.TextSecondary, 15),
+                "Box" => SkylightIcons.Box(p.TextSecondary, 15),
+                "Git" => SkylightIcons.Git(p.TextSecondary, 15),
+                _ => SkylightIcons.Play(p.TextSecondary, 14)
+            };
+            leftChildren.Add(SkylightUi.Tip(
+                new IconButton
+                {
+                    Icon = icon,
+                    Variant = ButtonVariant.Outline,
+                    Density = Density.Compact,
+                    Disabled = ui.IsBusyDeployingOrLaunching,
+                    AccessibilityName = $"Launch {target.Name}",
+                    OnClick = (Action)(() => _ = LaunchTargetAsync(ui, target))
+                },
+                $"Launch {target.Name} ({(string.IsNullOrWhiteSpace(target.ExecutablePath) ? "path not set" : target.ExecutablePath)})",
+                PortalPlacement.Bottom));
+        }
+
+        leftChildren.Add(SkylightUi.Tip(
+            new IconButton
+            {
+                Icon = SkylightIcons.Settings(p.TextSecondary, 15),
+                Variant = ButtonVariant.Outline,
+                Density = Density.Compact,
+                AccessibilityName = "Configure launch options",
+                OnClick = (Action)(() => { ui.LaunchConfigOpen = true; ui.NotifyChanged(); })
+            },
+            "Configure launch options (executables, arguments, pin order)",
+            PortalPlacement.Bottom));
+
+        var rightChildren = new List<Blob>();
+
+        if (ctrl.HasPendingDeploymentChanges)
+        {
+            rightChildren.Add(SkylightUi.Tip(
+                new Container
+                {
+                    DefaultStyle = new Style
+                    {
+                        Padding = new Edges(3, 9),
+                        BorderRadius = p.Radius(12),
+                        BackgroundColor = p.Warning.WithAlpha(0.18),
+                        FlexDirection = FlexDirection.Row, AlignItems = AlignItems.Center
+                    },
+                    Children =
+                    [
+                        new Row
+                        {
+                            Gap = 5,
+                            AlignItems = AlignItems.Center,
+                            Children =
+                            [
+                                SkylightIcons.Clock(p.Warning, 13),
+                                new Text { Content = "Unapplied changes", FontSize = 11, FontWeight = 600, Color = p.Warning, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
+                            ]
+                        }
+                    ]
+                },
+                "These changes deploy automatically when you launch the game",
+                PortalPlacement.Bottom));
+        }
+
+        rightChildren.Add(SkylightUi.Tip(
+            new ActionButton(
+                ui.IsBusyDeployingOrLaunching ? "Deploying..." : "Manually Deploy",
+                (Action)(() => _ = DeployFromTopBarAsync(ui)),
+                ButtonVariant.Primary)
+            {
+                Leading = SkylightIcons.Bolt(p.OnAccent, 13),
+                Density = Density.Compact,
+                Disabled = ui.IsBusyDeployingOrLaunching
+            },
+            "Mods also deploy automatically when you launch the game. Use this only to deploy now.",
+            PortalPlacement.Bottom));
+
+        rightChildren.Add(SkylightUi.Tip(
+            new ActionButton("Purge", (Action)(() => _ = PurgeFromTopBarAsync(ui)), ButtonVariant.Ghost)
+            {
+                Leading = SkylightIcons.Purge(p.TextSecondary, 14),
+                Density = Density.Compact,
+                Disabled = ui.IsBusyDeployingOrLaunching
+            },
+            "Remove Skylight-deployed files from Skyrim Data",
+            PortalPlacement.Bottom));
+
+        rightChildren.Add(SkylightUi.Divider(p));
+
+        var profileItems = ctrl.State.Profiles
+            .Select(pr => new SelectionItem(pr.Name, pr.Name))
+            .ToList();
+        var activeProfile = string.IsNullOrWhiteSpace(ctrl.State.ActiveProfileName) ? "Default" : ctrl.State.ActiveProfileName;
+        if (profileItems.Count == 0)
+            profileItems.Add(new SelectionItem(activeProfile, activeProfile));
+
+        rightChildren.Add(SkylightUi.Tip(
+            new ComboBox
+            {
+                Items = profileItems,
+                SelectedId = activeProfile,
+                Density = Density.Compact,
+                Style = new Style { Width = compact ? 132 : 170 },
+                OnSelect = (Action<string>)(name => _ = SwitchProfileAsync(ui, name))
+            },
+            "Switch profile. Each profile keeps its own mod list and theme.",
+            PortalPlacement.Bottom));
+
+        rightChildren.Add(SkylightUi.Tip(
+            new IconButton
+            {
+                Icon = SkylightIcons.Palette(p.TextSecondary, 15),
+                Variant = ButtonVariant.Outline,
+                Density = Density.Compact,
+                AccessibilityName = "Cycle theme",
+                OnClick = (Action)(() => _ = CycleThemeAsync(ui))
+            },
+            $"Cycle theme (current: {p.DisplayName})",
+            PortalPlacement.Bottom));
+
+        return new Container
+        {
+            DefaultStyle = new Style
+            {
+                Height = 54,
+                Width = Length.Percent(100),
+                BackgroundColor = p.Rail,
+                BorderColor = p.Border,
+                BorderWidth = new Edges(0, 0, 1, 0),
+                Padding = new Edges(0, 16, 0, 18),
+                FlexShrink = 0,
+                FlexDirection = FlexDirection.Row, AlignItems = AlignItems.Center
+            },
+            Children =
+            [
+                new Row
+                {
+                    Width = Length.Percent(100),
+                    Height = Length.Percent(100),
+                    AlignItems = AlignItems.Center,
+                    Gap = 10,
+                    Children =
+                    [
+                        new Row
+                        {
+                            Gap = 5,
+                            AlignItems = AlignItems.Center,
+                            Flex = 1,
+                            MinWidth = 0,
+                            Children = leftChildren
+                        },
+                        new Row
+                        {
+                            Gap = 8,
+                            AlignItems = AlignItems.Center,
+                            Children = rightChildren
+                        }
+                    ]
+                }
+            ]
+        };
+    }
+
+    /* ======================================================================
+       Status bar
+       ====================================================================== */
+
+    private static Blob BuildBottomActivityBar(GooUiContext ui, SkylightThemePalette p, int conflicts)
     {
         Tone barTone;
         Color barColor;
-        string pctLabel;
-        double value;
 
         switch (ui.CurrentActivityKind)
         {
             case ActivityKind.Deploying:
                 barTone = Tone.Warning;
                 barColor = p.DeployOrange;
-                value = ui.CurrentActivityPercent;
-                pctLabel = $"{value:N0}%";
                 break;
             case ActivityKind.Downloading:
                 barTone = Tone.Info;
                 barColor = p.DownloadBlue;
-                value = ui.CurrentActivityPercent;
-                pctLabel = $"{value:N0}%";
                 break;
             default:
                 barTone = Tone.Success;
                 barColor = p.ReadyGreen;
-                value = 100;
-                pctLabel = "Ready";
                 break;
         }
 
-        return SkylightUi.Tip(
-            new Container
+        int enabled = ui.Controller.State.Mods.Count(m => m.Enabled);
+
+        Blob bar = new Container
+        {
+            DefaultStyle = new Style
             {
-                DefaultStyle = new Style
-                {
-                    Width = Length.Percent(100),
-                    BackgroundColor = p.Rail,
-                    BorderColor = p.Border,
-                    BorderWidth = new Edges(1, 0, 0, 0),
-                    Padding = new Edges(7, 14, 9, 14)
-                },
-                Children =
-                [
-                    new Column
-                    {
-                        Gap = 5,
-                        Width = Length.Percent(100),
-                        Children =
-                        [
-                            new Row
-                            {
-                                Gap = 10,
-                                Width = Length.Percent(100),
-                                AlignItems = AlignItems.Center,
-                                Children =
-                                [
-                                    new Text { Content = ui.CurrentActivityMessage, FontSize = 11.5, Color = p.TextPrimary, Flex = 1, MinWidth = 0, TextTrimming = TextTrimming.Ellipsis },
-                                    new Text { Content = pctLabel, FontSize = 11, FontWeight = 600, Color = barColor }
-                                ]
-                            },
-                            new ProgressBar
-                            {
-                                Value = value,
-                                Tone = barTone,
-                                FillStyle = new Style { BackgroundColor = barColor },
-                                Style = new Style { Width = Length.Percent(100), Height = 8 }
-                            }
-                        ]
-                    }
-                ]
+                Width = Length.Percent(100),
+                BackgroundColor = p.Rail,
+                BorderColor = p.Border,
+                BorderWidth = new Edges(1, 0, 0, 0),
+                FlexShrink = 0
             },
+            Children =
+            [
+                new Column
+                {
+                    Gap = 0,
+                    Width = Length.Percent(100),
+                    Children =
+                    [
+                        new ProgressBar
+                        {
+                            Value = ui.CurrentActivityKind == ActivityKind.Idle ? 100 : ui.CurrentActivityPercent,
+                            Tone = barTone,
+                            FillStyle = new Style { BackgroundColor = barColor },
+                            Style = new Style { Width = Length.Percent(100), Height = 3 }
+                        },
+                        new Row
+                        {
+                            Gap = 8,
+                            Width = Length.Percent(100),
+                            Height = 31,
+                            Padding = new Edges(0, 16),
+                            AlignItems = AlignItems.Center,
+                            Children =
+                            [
+                                new Container { DefaultStyle = new Style { Width = 7, Height = 7, BorderRadius = p.Radius(4), BackgroundColor = barColor, FlexShrink = 0 } },
+                                new Text
+                                {
+                                    Content = ui.CurrentActivityMessage,
+                                    FontSize = 11.5,
+                                    Color = p.TextPrimary,
+                                    Flex = 1,
+                                    MinWidth = 0,
+                                    TextWrap = TextWrap.NoWrap,
+                                    TextMaxLines = 1,
+                                    TextTrimming = TextTrimming.Ellipsis
+                                },
+                                new Text { Content = $"{enabled} active", FontSize = 11.5, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+                                new Text { Content = "·", FontSize = 11.5, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+                                new Text { Content = SkylightUi.Count(conflicts, "conflict"), FontSize = 11.5, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+                                new Text { Content = "·", FontSize = 11.5, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+                                new Text { Content = SkylightUi.Count(ui.Controller.Checkpoints.Count, "checkpoint"), FontSize = 11.5, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+                                new Text { Content = "Skylight 2.0", FontSize = 11, Color = p.TextSecondary.WithAlpha(0.7), TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        };
+
+        return SkylightUi.Tip(
+            bar,
             $"Status: {ui.CurrentActivityMessage} (Green = Ready, Orange = Deploying, Blue = Downloading)",
             PortalPlacement.Top,
             new Style { Width = Length.Percent(100) });
+    }
+
+    /* ======================================================================
+       Actions
+       ====================================================================== */
+
+    private static async Task DeployFromTopBarAsync(GooUiContext ui)
+    {
+        if (ui.IsBusyDeployingOrLaunching || string.IsNullOrWhiteSpace(ui.Controller.State.Settings.GamePath))
+        {
+            if (string.IsNullOrWhiteSpace(ui.Controller.State.Settings.GamePath))
+                await ui.ShowInfoAsync("Skyrim Path Missing", "Set your Skyrim Special Edition folder in Settings & Themes first.", Tone.Warning);
+            return;
+        }
+
+        ui.IsBusyDeployingOrLaunching = true;
+        ui.NotifyChanged();
+        try
+        {
+            var result = await ui.Controller.DeployAsync();
+            ui.ShowToast("Deployment complete",
+                $"{result.DeployedFiles} updated • {result.UnchangedFiles} unchanged • {result.ElapsedMilliseconds} ms",
+                Tone.Success);
+        }
+        catch (Exception ex)
+        {
+            await ui.ShowInfoAsync("Deployment Failed", ex.Message, Tone.Danger);
+        }
+        finally
+        {
+            ui.IsBusyDeployingOrLaunching = false;
+            ui.NotifyChanged();
+        }
+    }
+
+    private static async Task PurgeFromTopBarAsync(GooUiContext ui)
+    {
+        if (ui.IsBusyDeployingOrLaunching)
+            return;
+
+        if (!await ui.ShowConfirmAsync(
+                "Purge deployed files?",
+                "Skylight will remove the files it deployed to Skyrim Data.\nUnmanaged game files are not touched. Mods deploy again automatically on launch.",
+                "Purge files",
+                Tone.Warning))
+            return;
+
+        ui.IsBusyDeployingOrLaunching = true;
+        ui.NotifyChanged();
+        try
+        {
+            int removed = await ui.Controller.PurgeAsync();
+            ui.ShowToast("Purge complete", $"Removed {removed} deployed files from Skyrim Data.", Tone.Info);
+        }
+        catch (Exception ex)
+        {
+            await ui.ShowInfoAsync("Purge Failed", ex.Message, Tone.Danger);
+        }
+        finally
+        {
+            ui.IsBusyDeployingOrLaunching = false;
+            ui.NotifyChanged();
+        }
+    }
+
+    private static async Task CycleThemeAsync(GooUiContext ui)
+    {
+        var settings = ui.Controller.State.Settings;
+        var next = GooThemeService.CycleNext(ui.MainWindow, settings.DisableRounding);
+        await ui.Controller.SetProfileThemeAsync(ui.Controller.State.ActiveProfileName, next.Id);
+        ui.ShowToast("Theme applied", next.DisplayName, Tone.Success);
     }
 
     private static async Task SwitchProfileAsync(GooUiContext ui, string profileName)
@@ -601,8 +790,9 @@ public sealed class SkylightRootCell : Cell
             return;
 
         await ui.Controller.SwitchProfileAsync(profileName);
-        GooThemeService.ApplyToWindow(ui.MainWindow, ui.Controller.State.Settings.Theme);
-        ui.ShowToast("Profile switched", $"Active profile: '{profileName}'. Click Deploy when ready to apply to Data.", Tone.Info);
+        var settings = ui.Controller.State.Settings;
+        GooThemeService.ApplyToWindow(ui.MainWindow, settings.Theme, settings.DisableRounding);
+        ui.ShowToast("Profile switched", $"Active profile: '{profileName}'. Changes deploy automatically when you launch the game.", Tone.Info);
     }
 
     private static async Task ToggleCompactAsync(GooUiContext ui)

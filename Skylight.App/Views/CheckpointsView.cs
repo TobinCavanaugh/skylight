@@ -11,7 +11,7 @@ using Skylight.Core.Models;
 
 namespace Skylight.App.Views;
 
-public sealed class CheckpointsView : Cell<GooUiContext>
+public sealed class CheckpointsView : PageCell
 {
     private string _labelInput = string.Empty;
     private string? _selectedHash;
@@ -41,7 +41,7 @@ public sealed class CheckpointsView : Cell<GooUiContext>
                     BackgroundColor = (cp.IsAutoDeploy ? p.ReadyGreen : p.Accent).WithAlpha(0.18),
                     BorderColor = cp.IsAutoDeploy ? p.ReadyGreen : p.Accent,
                     BorderWidth = 1,
-                    BorderRadius = 4,
+                    BorderRadius = p.Radius(4),
                     FlexShrink = 0
                 },
                 Children =
@@ -62,7 +62,21 @@ public sealed class CheckpointsView : Cell<GooUiContext>
 
         var selectedInfo = ctrl.Checkpoints.FirstOrDefault(c => c.CommitHash == _selectedHash);
         var summaryItems = (_selectedDiff?.SummaryChanges ?? new List<string>())
-            .Select((s, i) => new ListViewItem { Id = $"sum-{i}", Label = s })
+            .Select((s, i) =>
+            {
+                var lower = s.ToLowerInvariant();
+                var tone = lower.Contains("add") || lower.Contains("enabled") || lower.Contains("restored")
+                    ? Tone.Success
+                    : (lower.Contains("remov") || lower.Contains("delet") || lower.Contains("disabled"))
+                        ? Tone.Danger
+                        : Tone.Info;
+                return new ListViewItem
+                {
+                    Id = $"sum-{i}",
+                    Label = s,
+                    Leading = new Badge { Content = tone == Tone.Success ? "+" : tone == Tone.Danger ? "−" : "~", Tone = tone }
+                };
+            })
             .ToList();
 
         Blob historyPane = new Container
@@ -72,21 +86,27 @@ public sealed class CheckpointsView : Cell<GooUiContext>
                 BackgroundColor = p.Card,
                 BorderColor = p.Border,
                 BorderWidth = 1,
-                BorderRadius = 8,
+                BorderRadius = p.Radius(8),
                 Padding = 4,
                 Width = Length.Percent(100),
                 Height = Length.Percent(100)
             },
             Children =
             [
-                new ListView
+                listItems.Count == 0
+                ? new EmptyState
+                {
+                    Title = "No checkpoints yet.",
+                    Description = "Create one above, or deploy to save one automatically."
+                }
+                : new ListView
                 {
                     Items = listItems,
                     SelectedId = _selectedHash,
                     SelectionMode = SelectionMode.Single,
                     Density = Density.Compact,
                     RowHeight = 52,
-                    Style = new Style { Width = Length.Percent(100), Height = Length.Percent(100) },
+                    Style = SkylightUi.FramelessList(),
                     OnSelect = (Action<string?>)(hash =>
                     {
                         var match = ctrl.Checkpoints.FirstOrDefault(c => c.CommitHash == hash);
@@ -160,18 +180,31 @@ public sealed class CheckpointsView : Cell<GooUiContext>
                                     "Restore mod list, priorities, and plugins to this Git checkpoint")
                             ]
                         },
+                        new Text { Content = "What changed", FontSize = 11.5, FontWeight = 600, Color = p.TextSecondary },
                         new Container
                         {
-                            DefaultStyle = new Style { Height = 135, Width = Length.Percent(100), BackgroundColor = p.Input, BorderColor = p.Border, BorderWidth = 1, BorderRadius = 6 },
+                            DefaultStyle = new Style { Height = 135, Width = Length.Percent(100), BackgroundColor = p.Input, BorderColor = p.Border, BorderWidth = 1, BorderRadius = p.Radius(6) },
                             Children =
                             [
-                                new ListView
-                                {
-                                    Items = summaryItems,
-                                    SelectionMode = SelectionMode.None,
-                                    Density = Density.Compact,
-                                    Style = new Style { Width = Length.Percent(100), Height = Length.Percent(100) }
-                                }
+                                .. summaryItems.Count == 0
+                                    ? new Blob[]
+                                    {
+                                        new Container
+                                        {
+                                            DefaultStyle = new Style { Padding = new Edges(10, 12), Width = Length.Percent(100) },
+                                            Children = [new Text { Content = selectedInfo == null ? "Pick a checkpoint to see what it changed." : "No mod or plugin changes recorded.", FontSize = 12, Color = p.TextSecondary, TextWrap = TextWrap.Wrap }]
+                                        }
+                                    }
+                                    : new Blob[]
+                                    {
+                                        new ListView
+                                        {
+                                            Items = summaryItems,
+                                            SelectionMode = SelectionMode.None,
+                                            Density = Density.Compact,
+                                            Style = SkylightUi.FramelessList()
+                                        }
+                                    }
                             ]
                         },
                         new Text { Content = "Raw Config Diff (profile.json / plugins.txt / loadorder.txt)", FontSize = 11.5, FontWeight = 600, Color = p.TextSecondary },
@@ -204,9 +237,9 @@ public sealed class CheckpointsView : Cell<GooUiContext>
             [
                 SkylightUi.PageHeader(
                     p,
-                    "Config Checkpoints (Git)",
-                    "Version history for load order, mod priorities, categories, and settings.",
-                    $"{ctrl.Checkpoints.Count} commits",
+                    "Config Checkpoints",
+                    "Version history for load order, mod priorities, categories, and settings. Revert any checkpoint safely.",
+                    ctrl.IsGitAvailable ? SkylightUi.Count(ctrl.Checkpoints.Count, "checkpoint") : "Git not found",
                     SkylightUi.Tip(
                         new Checkbox
                         {
@@ -239,7 +272,7 @@ public sealed class CheckpointsView : Cell<GooUiContext>
                                         Value = _labelInput,
                                         Placeholder = "Checkpoint label (e.g. 'Stable 45fps load order')",
                                         Density = Density.Compact,
-                                        Style = new Style { Flex = 1, MinWidth = 140 },
+                                        Style = new Style { Width = Length.Percent(100) },
                                         OnChange = (Action<string>)(v => { _labelInput = v; Rebuild(); })
                                     },
                                     "Describe the current mod & plugin configuration before creating a Git commit",

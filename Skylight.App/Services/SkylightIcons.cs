@@ -69,4 +69,46 @@ public static class SkylightIcons
 
     public static Blob Plus(Color c, double s = 14) =>
         Icon("M12 5v14M5 12h14", c, s);
+
+    public static Blob Window(Color c, double s = 15) =>
+        Icon("M3 5h18v14H3z M3 9h18 M7 7h.01", c, s);
+
+    public static Blob Pencil(Color c, double s = 15) =>
+        Icon("M4 20h4L20 8l-4-4L4 16z M13 7l4 4", c, s);
+
+    public static Blob Box(Color c, double s = 15) =>
+        Icon("M3 7h18v13H3z M3 11h18 M8 7V4h8v3", c, s);
+
+    public static Blob Git(Color c, double s = 15) =>
+        Icon("M6 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M18 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M6 7v10 M18 10c0 4.5-6 2.5-6 7", c, s);
+
+    public static Blob Filter(Color c, double s = 14) =>
+        Icon("M3 5h18l-7 8v6l-4-2v-4z", c, s);
+
+    public static Blob ChevronDown(Color c, double s = 13) =>
+        Icon("M6 9l6 6 6-6", c, s);
+
+    public static Blob Download(Color c, double s = 14) =>
+        Icon("M12 4v12M7 11l5 5 5-5M4 20h16", c, s);
+
+    public static Blob Clock(Color c, double s = 13) =>
+        Icon("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3 2", c, s);
+
+    public static Blob Purge(Color c, double s = 15) =>
+        Icon("M4 20h16M6.5 16.5L15 8a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8l-7 7H9.5z M12.5 10.5l5 5", c, s);
+
+    public static Blob Bolt(Color c, double s = 14) =>
+        Icon("M13 2L4 14h6l-1 8 9-12h-6z", c, s, filled: true);
+
+    public static Blob External(Color c, double s = 14) =>
+        Icon("M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5", c, s);
+
+    public static Blob Refresh(Color c, double s = 14) =>
+        Icon("M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6", c, s);
+
+    public static Blob Info(Color c, double s = 14) =>
+        Icon("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 11v5M12 8h.01", c, s);
+
+    public static Blob Shield(Color c, double s = 14) =>
+        Icon("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", c, s);
 }

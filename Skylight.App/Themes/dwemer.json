@@ -1,0 +1,29 @@
+{
+  "id": "Dwemer",
+  "name": "Dwemer Brass",
+  "description": "Warm bronze-charcoal palette inspired by Markarth",
+  "light": false,
+  "rounding": "default",
+  "cornerRadius": 8,
+  "colors": {
+    "surface": "#12100E",
+    "rail": "#191512",
+    "card": "#201B16",
+    "header": "#2B241D",
+    "rowAlt": "#181410",
+    "hover": "#332B22",
+    "selection": "#5C4119",
+    "border": "#3E3429",
+    "subtleBorder": "#2A231B",
+    "input": "#171310",
+    "console": "#0E0C0A",
+    "text": "#F6EFE6",
+    "mutedText": "#B5A592",
+    "code": "#FCD34D",
+    "accent": "#F59E0B",
+    "onAccent": "#1F1606",
+    "win": "#4ADE80",
+    "loss": "#FB7185",
+    "warning": "#FBBF24"
+  }
+}

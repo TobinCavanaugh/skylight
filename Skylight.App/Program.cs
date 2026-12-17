@@ -63,7 +63,8 @@ public static class Program
         ui.AttachWindow(window);
         GooThemeService.ApplyToWindow(
             window,
-            string.IsNullOrWhiteSpace(controller.State.Settings.Theme) ? "Midnight" : controller.State.Settings.Theme);
+            string.IsNullOrWhiteSpace(controller.State.Settings.Theme) ? GooThemeService.DefaultThemeId : controller.State.Settings.Theme,
+            controller.State.Settings.DisableRounding);
         long tPreOpen = startupSw.ElapsedMilliseconds;
 
         Application.Activated += activation =>
@@ -82,7 +83,7 @@ public static class Program
 
         controller.WorkspaceLoaded += () => window.Post(() =>
         {
-            GooThemeService.ApplyToWindow(window, controller.State.Settings.Theme);
+            GooThemeService.ApplyToWindow(window, controller.State.Settings.Theme, controller.State.Settings.DisableRounding);
             if (!string.IsNullOrWhiteSpace(controller.PendingNxmUri))
             {
                 var uri = controller.PendingNxmUri;
@@ -133,7 +134,7 @@ public static class Program
             var mod = await ui.Controller.DownloadAndInstallNxmAsync(
                 nxmUri,
                 null,
-                (pkg, env) => ui.PromptFomodAsync(pkg, env).GetAwaiter().GetResult());
+                ui.PromptFomodAsync);
             if (mod != null)
                 ui.ShowToast("Mod installed", mod.Name, Goo.Widgets.Tone.Success);
         }

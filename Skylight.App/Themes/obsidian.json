@@ -1,0 +1,29 @@
+{
+  "id": "Obsidian",
+  "name": "Obsidian Frost",
+  "description": "High-contrast deep obsidian with Skyrim frost blue",
+  "light": false,
+  "rounding": "default",
+  "cornerRadius": 8,
+  "colors": {
+    "surface": "#080B10",
+    "rail": "#0D1119",
+    "card": "#111722",
+    "header": "#182130",
+    "rowAlt": "#0D121B",
+    "hover": "#1C2636",
+    "selection": "#1D4E6E",
+    "border": "#243247",
+    "subtleBorder": "#182130",
+    "input": "#0C1017",
+    "console": "#06080D",
+    "text": "#F1F5F9",
+    "mutedText": "#8FA3BD",
+    "code": "#7DD3FC",
+    "accent": "#38BDF8",
+    "onAccent": "#082F49",
+    "win": "#34D399",
+    "loss": "#FB7185",
+    "warning": "#FBBF24"
+  }
+}

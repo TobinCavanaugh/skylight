@@ -26,7 +26,37 @@ internal static class SkylightUi
         };
     }
 
+    /// <summary>Style for a list that already sits inside a bordered card.</summary>
+    public static Style FramelessList() => new()
+    {
+        Width = Length.Percent(100),
+        Height = Length.Percent(100),
+        BorderWidth = 0,
+        BackgroundColor = Color.Transparent
+    };
+
+    public static string Count(int n, string singular, string? plural = null) =>
+        $"{n:N0} {(n == 1 ? singular : plural ?? singular + "s")}";
+
     public static Blob Spacer() => new Container { DefaultStyle = new Style { Flex = 1, MinWidth = 0 } };
+
+    public static Blob ConfirmDialog(GooUiContext ui, SkylightThemePalette p) =>
+        new Dialog
+        {
+            Open = true,
+            Preset = ui.ConfirmShowCancel ? DialogPreset.Confirm : DialogPreset.Custom,
+            Tone = ui.ConfirmTone,
+            Title = ui.ConfirmTitle,
+            Content = new Text { Content = ui.ConfirmMessage, TextWrap = TextWrap.Wrap, Color = p.TextPrimary },
+            ConfirmText = ui.ConfirmButtonText,
+            CancelText = "Cancel",
+            Footer = ui.ConfirmShowCancel
+                ? null
+                : new Row { Children = [SkylightUi.Spacer(), new ActionButton(ui.ConfirmButtonText, (Action)(() => ui.ResolveConfirm(true)), ButtonVariant.Primary)] },
+            OnConfirm = (Action)(() => ui.ResolveConfirm(true)),
+            OnCancel = (Action)(() => ui.ResolveConfirm(false)),
+            OnOpenChange = (Action<bool>)(open => { if (!open) ui.ResolveConfirm(false); })
+        };
 
     public static Blob Divider(SkylightThemePalette p) => new Container
     {
@@ -166,10 +196,10 @@ internal static class SkylightUi
                 BackgroundColor = p.Card,
                 BorderColor = p.Border,
                 BorderWidth = 1,
-                BorderRadius = 8,
+                BorderRadius = p.Radius(8),
                 Padding = new Edges(14),
                 Width = Length.Percent(100),
-                MaxWidth = maxWidth ?? Length.Auto
+                MaxWidth = maxWidth.HasValue ? maxWidth.Value : (Length?)null
             },
             Children = [new Column { Gap = 10, Width = Length.Percent(100), Children = children }]
         };

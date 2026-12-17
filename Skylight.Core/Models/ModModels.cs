@@ -63,6 +63,7 @@ public sealed class AppSettings
     public bool ShowModCategories { get; set; } = true;
     public string Theme { get; set; } = "Midnight";
     public bool CompactSidebar { get; set; }
+    public bool DisableRounding { get; set; }
     public string? LootExecutablePath { get; set; }
     public string? LootMasterlistPath { get; set; }
     public string? NexusApiKey { get; set; }

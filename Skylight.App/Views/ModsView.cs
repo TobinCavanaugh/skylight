@@ -25,11 +25,13 @@ public sealed record ModRow(
     string PluginsSummary,
     string ImportedFrom);
 
-public sealed class ModsView : Cell<GooUiContext>
+public sealed class ModsView : PageCell
 {
     private string _search = string.Empty;
-    private string _categoryFilter = "__all__";
+    private readonly HashSet<string> _categoryFilters = new(StringComparer.OrdinalIgnoreCase);
     private string _sortBy = "priority";
+    private bool _catMenuOpen;
+    private readonly ElementHandle _catDropHandle = new();
     private string? _selectedModId;
     private HashSet<string> _selectedModIds = new(StringComparer.OrdinalIgnoreCase);
     private List<ModRow> _visibleRows = new();
@@ -43,6 +45,7 @@ public sealed class ModsView : Cell<GooUiContext>
     private readonly ElementHandle _gridViewportHandle = new();
     private Dictionary<string, double>? _columnWidths;
     private bool _userResizedColumns;
+    private string? _detailsModId;
 
     protected override void Mounted()
     {
@@ -71,7 +74,7 @@ public sealed class ModsView : Cell<GooUiContext>
             .ToDictionary(g => g.Key, g => g.First().SortOrder, StringComparer.OrdinalIgnoreCase);
 
         var filtered = ctrl.State.Mods
-            .Where(m => _categoryFilter == "__all__" || m.Category.Equals(_categoryFilter, StringComparison.OrdinalIgnoreCase))
+            .Where(m => _categoryFilters.Count == 0 || _categoryFilters.Contains(m.Category))
             .Where(m => string.IsNullOrWhiteSpace(_search) ||
                         m.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
                         m.Category.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
@@ -116,9 +119,9 @@ public sealed class ModsView : Cell<GooUiContext>
         double winW = ui.MainWindow.NativeWidth > 0 ? ui.MainWindow.NativeWidth : 1280;
         bool narrow = winW < 920;
         bool ultraNarrow = winW < 760;
-
-        var catItems = new List<SelectionItem> { new("__all__", "All Categories") };
-        catItems.AddRange(ctrl.State.Settings.Categories.OrderBy(c => c.SortOrder).Select(c => new SelectionItem(c.Name, c.Name)));
+        bool compactRail = ctrl.State.Settings.CompactSidebar || winW < 1024;
+        double contentWidth = winW - (compactRail ? 64 : 232) - 48;
+        bool narrowToolbar = contentWidth < 900;
 
         var sortItems = new List<SelectionItem>
         {
@@ -155,7 +158,7 @@ public sealed class ModsView : Cell<GooUiContext>
                                 {
                                     Width = 4,
                                     Height = 18,
-                                    BorderRadius = 2,
+                                    BorderRadius = p.Radius(2),
                                     BackgroundColor = GooThemeService.ParseHex(r.ColorHex, p.Accent)
                                 }
                             },
@@ -211,7 +214,7 @@ public sealed class ModsView : Cell<GooUiContext>
                         TextMaxLines = 1,
                         TextTrimming = TextTrimming.Ellipsis
                     },
-                    $"{r.Name} (v{r.Version}) — Right-click anywhere on row for actions, double-click for Override Graph",
+                    $"{r.Name} (v{r.Version}) — Right-click > View Details, double-click for Override Graph",
                     wrapperStyle: new Style { Width = Length.Percent(100) }))
         });
 
@@ -261,7 +264,7 @@ public sealed class ModsView : Cell<GooUiContext>
                             BackgroundColor = catCol.WithAlpha(0.16),
                             BorderColor = catCol.WithAlpha(0.8),
                             BorderWidth = 1,
-                            BorderRadius = 10,
+                            BorderRadius = p.Radius(10),
                             Padding = new Edges(0, 8),
                             Overflow = Overflow.Hidden,
                             AlignItems = AlignItems.Center,
@@ -277,7 +280,7 @@ public sealed class ModsView : Cell<GooUiContext>
                                 AlignItems = AlignItems.Center,
                                 Children =
                                 [
-                                    new Container { DefaultStyle = new Style { Width = 6, Height = 6, BorderRadius = 3, BackgroundColor = catCol, FlexShrink = 0 } },
+                                    new Container { DefaultStyle = new Style { Width = 6, Height = 6, BorderRadius = p.Radius(3), BackgroundColor = catCol, FlexShrink = 0 } },
                                     new Text
                                     {
                                         Content = r.Category,
@@ -304,7 +307,7 @@ public sealed class ModsView : Cell<GooUiContext>
                             {
                                 Width = Length.Percent(100),
                                 Height = Length.Percent(100),
-                                AlignItems = AlignItems.Center,
+                                FlexDirection = FlexDirection.Row, AlignItems = AlignItems.Center,
                                 JustifyContent = JustifyContent.Start
                             }));
                 }
@@ -351,14 +354,35 @@ public sealed class ModsView : Cell<GooUiContext>
 
                     var badges = new List<Blob>();
                     if (r.Wins > 0)
-                        badges.Add(new Text { Content = $"+{r.Wins} win", FontSize = 11.5, FontWeight = 600, Color = p.Win, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 });
+                        badges.Add(new Text { Content = $"+{r.Wins}", FontSize = 11.5, FontWeight = 600, Color = p.Win, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 });
                     if (r.Losses > 0)
-                        badges.Add(new Text { Content = $"-{r.Losses} lost", FontSize = 11.5, FontWeight = 600, Color = p.Loss, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 });
+                        badges.Add(new Text { Content = $"−{r.Losses}", FontSize = 11.5, FontWeight = 600, Color = p.Loss, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 });
+
+                    double total = r.Wins + r.Losses;
+                    double winPct = total > 0 ? r.Wins / total * 100.0 : 0;
+                    double lossPct = total > 0 ? r.Losses / total * 100.0 : 0;
+                    var bar = new Container
+                    {
+                        DefaultStyle = new Style { Width = 44, Height = 5, BorderRadius = p.Radius(3), BackgroundColor = p.SubtleBorder, Overflow = Overflow.Hidden, FlexShrink = 0 },
+                        Children =
+                        [
+                            new Row
+                            {
+                                Width = Length.Percent(100),
+                                Height = Length.Percent(100),
+                                Children =
+                                [
+                                    new Container { DefaultStyle = new Style { Width = Length.Percent(winPct), Height = Length.Percent(100), BackgroundColor = p.Win } },
+                                    new Container { DefaultStyle = new Style { Width = Length.Percent(lossPct), Height = Length.Percent(100), BackgroundColor = p.Loss } }
+                                ]
+                            }
+                        ]
+                    };
                     return RowCell(
                         r,
                         SkylightUi.Tip(
-                            new Row { Gap = 6, AlignItems = AlignItems.Center, Children = badges },
-                            $"Overrides: +{r.Wins} winning file edge(s), -{r.Losses} overridden edge(s). Double-click row to open in Graph."));
+                            new Row { Gap = 6, AlignItems = AlignItems.Center, Children = [bar, .. badges] },
+                            $"Overrides: +{r.Wins} winning file(s), -{r.Losses} losing file(s). Double-click row to open in Graph."));
                 }
             });
         }
@@ -413,36 +437,41 @@ public sealed class ModsView : Cell<GooUiContext>
         var selectedDetail = selectedCount > 1
             ? $"{selectedCount} mods selected (Ctrl+T / Space toggle • Ctrl+O off • Ctrl+Shift+O on • Esc clear)"
             : selectedMod == null
-                ? "Shortcuts: Ctrl+A All • Ctrl+I Invert • Ctrl+T/Space Toggle • Ctrl+O Off • Ctrl+Shift+O On • Ctrl+D Deploy"
+                ? "Space toggle • Ctrl+↑/↓ reorder • Ctrl+A select all • Ctrl+D deploy"
                 : $"{selectedMod.SourcePath} ({selectedMod.TotalBytes / 1024.0:N0} KB){(string.IsNullOrWhiteSpace(selectedMod.Notes) ? "" : $" | {selectedMod.Notes}")}";
 
         var summaryLine = _statusText == "Ready."
             ? $"{rows.Count} shown ({enabledCount}/{ctrl.State.Mods.Count} active) • {ctrl.Graph.Conflicts.Count} conflicts • {ctrl.Checkpoints.Count} checkpoints"
             : _statusText;
 
-        bool pendingDeploy = ctrl.HasPendingDeploymentChanges;
         var rootChildren = new List<Blob>
         {
             SkylightUi.PageHeader(
                 p,
                 "Mods",
-                "Right-click any column header to show/hide columns • Drag dividers to resize • Right-click any mod row for actions.",
-                $"{enabledCount}/{ctrl.State.Mods.Count} active • {ctrl.Graph.Conflicts.Count} conflicts" + (pendingDeploy ? " • Deploy needed" : ""),
+                "Lower rows win conflicts. Toggle mods, drag priorities, and right-click a row for actions.",
+                $"{ctrl.State.Mods.Count} mods • {enabledCount} active • {ctrl.Graph.Conflicts.Count} conflicts",
                 SkylightUi.Tip(
-                    new ActionButton(pendingDeploy ? "Deploy •" : "Deploy", (Action)(() => _ = DeployAsync()), ButtonVariant.Primary)
+                    new ActionButton("Install Mod", (Action)(() => ui.OpenInstallLinkModal()), ButtonVariant.Primary)
                     {
-                        Leading = SkylightIcons.Play(p.OnAccent, 12),
-                        Disabled = _busy
+                        Leading = SkylightIcons.Download(p.OnAccent, 13),
+                        Density = Density.Compact
                     },
-                    pendingDeploy
-                        ? $"Pending mod/plugin changes not yet deployed for profile '{ctrl.State.ActiveProfileName}' — click to sync Skyrim Data"
-                        : $"Hardlink/copy enabled mods & write plugins.txt for profile '{ctrl.State.ActiveProfileName}' (auto-creates a Git checkpoint)"),
+                    "Install from a Nexus Mods link, nxm:// link, or a downloaded archive"),
                 SkylightUi.Tip(
-                    new ActionButton("Purge", (Action)(() => _ = PurgeAsync()), ButtonVariant.Outline)
+                    new ActionButton("Add Folder", (Action)(() => _ = AddFolderAsync()), ButtonVariant.Outline)
                     {
-                        Disabled = _busy
+                        Leading = SkylightIcons.Folder(p.TextPrimary, 13),
+                        Density = Density.Compact
                     },
-                    "Remove all Skylight-deployed links from Skyrim's Data folder cleanly")),
+                    "Register an already-extracted mod folder into the staging list"),
+                SkylightUi.Tip(
+                    new ActionButton("Categories", (Action)(() => { ui.CategoryEditorOpen = true; ui.NotifyChanged(); }), ButtonVariant.Outline)
+                    {
+                        Leading = SkylightIcons.Tag(p.TextPrimary, 13),
+                        Density = Density.Compact
+                    },
+                    "Edit category names, colors, and category sort order")),
 
             // Unified single-tier wrapping toolbar
             new Container
@@ -453,77 +482,16 @@ public sealed class ModsView : Cell<GooUiContext>
                 [
                     new Row
                     {
-                        Gap = 5,
+                        Gap = 8,
                         AlignItems = AlignItems.Center,
                         FlexWrap = FlexWrap.Wrap,
                         Width = Length.Percent(100),
-                        Children =
-                        [
-                            SkylightUi.Tip(
-                                new TextField
-                                {
-                                    Value = _search,
-                                    Placeholder = "Filter mods...",
-                                    Clearable = true,
-                                    Density = Density.Compact,
-                                    Style = new Style { Width = 128 },
-                                    OnChange = (Action<string>)(v => { _search = v; Rebuild(); })
-                                },
-                                "Filter mod rows by mod name, category, or owning plugin"),
-                            SkylightUi.Tip(
-                                new ComboBox
-                                {
-                                    Items = catItems,
-                                    SelectedId = _categoryFilter,
-                                    Density = Density.Compact,
-                                    Style = new Style { Width = 124 },
-                                    OnSelect = (Action<string>)(id => { _categoryFilter = id; Rebuild(); })
-                                },
-                                "Filter visible mods by category"),
-                            SkylightUi.Tip(
-                                new ComboBox
-                                {
-                                    Items = sortItems,
-                                    SelectedId = _sortBy,
-                                    Density = Density.Compact,
-                                    Style = new Style { Width = 120 },
-                                    OnSelect = (Action<string>)(id => { _sortBy = id; Rebuild(); })
-                                },
-                                "Change display sort order (Deployment always follows numeric priority)"),
-                            SkylightUi.Divider(p),
-                            SkylightUi.Tip(
-                                new ActionButton("Install", (Action)(() => _ = InstallArchiveAsync()), ButtonVariant.Outline) { Density = Density.Compact },
-                                "Install a mod archive (.zip, .7z, .rar) with FOMOD wizard support"),
-                            SkylightUi.Tip(
-                                new ActionButton("Add Folder", (Action)(() => _ = AddFolderAsync()), ButtonVariant.Outline) { Density = Density.Compact },
-                                "Register an already-extracted mod folder into the staging list"),
-                            SkylightUi.Tip(
-                                new ActionButton("Categories", (Action)(() => { ui.CategoryEditorOpen = true; ui.NotifyChanged(); }), ButtonVariant.Outline)
-                                {
-                                    Leading = SkylightIcons.Tag(p.TextPrimary, 13),
-                                    Density = Density.Compact
-                                },
-                                "Edit category names, colors, and category sort order"),
-                            SkylightUi.Tip(
-                                new ActionButton("Group Color", (Action)(() => _ = GroupByColorAsync()), ButtonVariant.Outline) { Density = Density.Compact },
-                                "Reorder mod priorities to group mods together by category & color"),
-                            SkylightUi.Divider(p),
-                            SkylightUi.Tip(
-                                new IconButton { Icon = SkylightIcons.ArrowUp(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Move Up", Disabled = selectedMod == null && _selectedModIds.Count == 0, OnClick = (Action)(() => _ = MoveBatchOrSingleAsync(selectedMod, -1)) },
-                                "Move selected mod(s) higher in the list (Ctrl+Up)"),
-                            SkylightUi.Tip(
-                                new IconButton { Icon = SkylightIcons.ArrowDown(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Move Down", Disabled = selectedMod == null && _selectedModIds.Count == 0, OnClick = (Action)(() => _ = MoveBatchOrSingleAsync(selectedMod, +1)) },
-                                "Move selected mod(s) lower in the list (Ctrl+Down)"),
-                            SkylightUi.Tip(
-                                new IconButton { Icon = SkylightIcons.Folder(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Open Folder", Disabled = selectedMod == null, OnClick = (Action)(() => OpenFolder(selectedMod)) },
-                                "Open selected mod's staging folder in Windows Explorer"),
-                            SkylightUi.Tip(
-                                new IconButton { Icon = SkylightIcons.Remove(p.Loss), Variant = ButtonVariant.Danger, Density = Density.Compact, AccessibilityName = "Remove Mod", Disabled = selectedMod == null && _selectedModIds.Count == 0, OnClick = (Action)(() => _ = RemoveSelectedOrSingleAsync(selectedMod, false)) },
-                                "Remove selected mod(s) from Skylight's mod list (Delete)")
-                        ]
+                        Children = BuildToolbarChildren(ui, p, sortItems, narrowToolbar, selectedMod)
                     }
                 ]
             },
+
+            _selectedModIds.Count > 0 ? BuildBatchBar(ui, p) : new Container { DefaultStyle = new Style { Display = Display.None } },
 
             new Container
             {
@@ -550,8 +518,38 @@ public sealed class ModsView : Cell<GooUiContext>
                     if (idx >= 0 && idx < rows.Count)
                         OpenContextMenuForRow(rows[idx], pe.WindowPosition);
                 }),
-                Children =
-                [
+                Children = rows.Count == 0
+                    ? new Blob[]
+                    {
+                        ctrl.State.Mods.Count == 0
+                        ? new EmptyState
+                        {
+                            Title = "No mods yet.",
+                            Description = "Install one from a Nexus link or archive, or bring your setup over from Vortex.",
+                            Action = new Row
+                            {
+                                Gap = 8,
+                                Children =
+                                [
+                                    new ActionButton("Install Mod", (Action)(() => ui.OpenInstallLinkModal()), ButtonVariant.Primary) { Density = Density.Compact },
+                                    new ActionButton("Import from Vortex", (Action)(() => ui.NavigateTo("import")), ButtonVariant.Outline) { Density = Density.Compact }
+                                ]
+                            }
+                        }
+                        : new EmptyState
+                        {
+                            Title = "No mods match your filter.",
+                            Description = "Try a different search or clear the category filter.",
+                            Action = new ActionButton("Clear filters", (Action)(() =>
+                            {
+                                _search = string.Empty;
+                                _categoryFilters.Clear();
+                                Rebuild();
+                            }), ButtonVariant.Outline) { Density = Density.Compact }
+                        }
+                    }
+                    : new Blob[]
+                    {
                     new DataGrid<ModRow>
                     {
                         ViewportHandle = _gridViewportHandle,
@@ -602,7 +600,7 @@ public sealed class ModsView : Cell<GooUiContext>
                                 ui.InspectModInGraph(hit.Mod.Name);
                         })
                     }
-                ]
+                    }
             },
 
             new Row
@@ -612,8 +610,8 @@ public sealed class ModsView : Cell<GooUiContext>
                 AlignItems = AlignItems.Center,
                 Children =
                 [
-                    new Text { Content = summaryLine, FontSize = 11.5, Color = p.TextSecondary, Flex = 1, MinWidth = 0, TextTrimming = TextTrimming.Ellipsis },
-                    new Text { Content = selectedDetail, FontSize = 11.5, Color = p.TextSecondary, MaxWidth = 420, TextTrimming = TextTrimming.Ellipsis }
+                    new Text { Content = summaryLine, FontSize = 11.5, Color = p.TextSecondary, Flex = 1, MinWidth = 0, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis },
+                    new Text { Content = selectedDetail, FontSize = 11.5, Color = p.TextSecondary, MaxWidth = 460, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }
                 ]
             }
         };
@@ -644,13 +642,580 @@ public sealed class ModsView : Cell<GooUiContext>
             });
         }
 
-        return new Column
+        var page = new Column
         {
             Width = Length.Percent(100),
             Height = Length.Percent(100),
             Padding = new Edges(16, 16, 10, 16),
             Gap = 10,
             Children = rootChildren
+        };
+
+        var detailsMod = _detailsModId == null ? null : ctrl.State.Mods.FirstOrDefault(m => m.Id == _detailsModId);
+        if (detailsMod == null)
+        {
+            if (_detailsModId != null)
+                _detailsModId = null;
+            return page;
+        }
+
+        return new Container
+        {
+            DefaultStyle = new Style { Width = Length.Percent(100), Height = Length.Percent(100) },
+            Children =
+            [
+                page,
+                new Container
+                {
+                    DefaultStyle = new Style { Position = PositionType.Absolute, Inset = 0, BackgroundColor = Color.Black.WithAlpha(0.30), Cursor = Cursor.Pointer },
+                    OnClick = (Action)(() => { _detailsModId = null; Rebuild(); })
+                },
+                BuildDetailsDrawer(ui, p, detailsMod)
+            ]
+        };
+    }
+
+    private Blob BuildDetailsDrawer(GooUiContext ui, SkylightThemePalette p, ModEntry mod)
+    {
+        var ctrl = ui.Controller;
+        var node = ctrl.Graph.Nodes.FirstOrDefault(n => n.ModId.Equals(mod.Id, StringComparison.OrdinalIgnoreCase));
+        int priority = mod.Priority;
+        int wins = node?.WinsAgainstCount ?? 0;
+        int losses = node?.LosesToCount ?? 0;
+        int fileCount = mod.FileCount > 0 ? mod.FileCount : node?.TotalFiles ?? 0;
+        var color = GooThemeService.ParseHex(ctrl.ResolveModColorHex(mod), p.Accent);
+
+        var winFiles = ctrl.Graph.Conflicts
+            .Where(c => c.WinnerModId.Equals(mod.Id, StringComparison.OrdinalIgnoreCase))
+            .Take(25)
+            .Select(c => c.RelativePath)
+            .ToList();
+        var lossFiles = ctrl.Graph.Conflicts
+            .Where(c => c.LoserModIds.Contains(mod.Id, StringComparer.OrdinalIgnoreCase) ||
+                        (c.AllModIdsInOrder.Contains(mod.Id, StringComparer.OrdinalIgnoreCase) && !c.WinnerModId.Equals(mod.Id, StringComparison.OrdinalIgnoreCase)))
+            .Take(25)
+            .Select(c => c.RelativePath)
+            .ToList();
+
+        Blob MetaCell(string label, string value, Color? valueColor = null) => new Container
+        {
+            DefaultStyle = new Style { Flex = 1, MinWidth = 0, BackgroundColor = p.Input, BorderColor = p.SubtleBorder, BorderWidth = 1, BorderRadius = p.Radius(7), Padding = new Edges(6, 9) },
+            Children =
+            [
+                new Column
+                {
+                    Gap = 2,
+                    Children =
+                    [
+                        new Text { Content = label, FontSize = 10, FontWeight = 600, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+                        new Text { Content = value, FontSize = 12, FontWeight = 600, Color = valueColor ?? p.TextPrimary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }
+                    ]
+                }
+            ]
+        };
+
+        Blob SectionLabel(string text) => new Text { Content = text, FontSize = 10.5, FontWeight = 700, Color = p.TextSecondary, LetterSpacing = 0.6, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 };
+
+        Blob FileRow(string path, bool win)
+        {
+            return new Container
+            {
+                DefaultStyle = new Style { Width = Length.Percent(100), Padding = new Edges(4, 6), BackgroundColor = p.Input, BorderColor = p.SubtleBorder, BorderWidth = 1, BorderRadius = p.Radius(6) },
+                Children =
+                [
+                    new Row
+                    {
+                        Gap = 6,
+                        AlignItems = AlignItems.Center,
+                        Width = Length.Percent(100),
+                        Children =
+                        [
+                            new Container
+                            {
+                                DefaultStyle = new Style { Padding = new Edges(1, 5), BackgroundColor = (win ? p.Win : p.Loss).WithAlpha(0.16), BorderRadius = p.Radius(4), FlexShrink = 0 },
+                                Children = [new Text { Content = win ? "WIN" : "LOST", FontSize = 9, FontWeight = 700, Color = win ? p.Win : p.Loss, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }]
+                            },
+                            new Text { Content = path, FontSize = 10.5, FontFamily = "Consolas", Color = p.TextSecondary, Flex = 1, MinWidth = 0, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }
+                        ]
+                    }
+                ]
+            };
+        }
+
+        var bodyChildren = new List<Blob>
+        {
+            new Row
+            {
+                Gap = 6,
+                Width = Length.Percent(100),
+                Children =
+                [
+                    MetaCell("Priority", $"#{priority:00}"),
+                    MetaCell("Files", fileCount.ToString("N0")),
+                    MetaCell("State", mod.Enabled ? "Enabled" : "Disabled", mod.Enabled ? p.Win : p.TextSecondary)
+                ]
+            },
+            SectionLabel("Category"),
+            new Row
+            {
+                Gap = 6,
+                AlignItems = AlignItems.Center,
+                Width = Length.Percent(100),
+                Children =
+                [
+                    new Container { DefaultStyle = new Style { Width = 9, Height = 9, BorderRadius = p.Radius(5), BackgroundColor = color, FlexShrink = 0 } },
+                    new ComboBox
+                    {
+                        Items = ctrl.State.Settings.Categories.OrderBy(c => c.SortOrder).Select(c => new SelectionItem(c.Name, c.Name)).ToList(),
+                        SelectedId = mod.Category,
+                        Density = Density.Compact,
+                        Style = new Style { Flex = 1 },
+                        OnSelect = (Action<string>)(name =>
+                        {
+                            var cat = ctrl.State.Settings.Categories.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                            _ = SetCategoryBatchAsync(new List<ModEntry> { mod }, name, cat?.ColorHex);
+                        })
+                    }
+                ]
+            },
+            SectionLabel("Conflicts"),
+        };
+
+        if (wins == 0 && losses == 0)
+        {
+            bodyChildren.Add(new Text { Content = $"No conflicting files{(mod.Enabled ? string.Empty : " (mod is disabled)")}.", FontSize = 11.5, Color = p.TextSecondary, TextWrap = TextWrap.Wrap });
+        }
+        else
+        {
+            if (winFiles.Count > 0)
+            {
+                bodyChildren.Add(new Text { Content = $"Wins over {wins} file(s)", FontSize = 10.5, FontWeight = 600, Color = p.Win, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 });
+                foreach (var path in winFiles)
+                    bodyChildren.Add(FileRow(path, win: true));
+            }
+            if (lossFiles.Count > 0)
+            {
+                bodyChildren.Add(new Text { Content = $"Loses to {losses} file(s)", FontSize = 10.5, FontWeight = 600, Color = p.Loss, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 });
+                foreach (var path in lossFiles)
+                    bodyChildren.Add(FileRow(path, win: false));
+            }
+        }
+
+        if (mod.Plugins.Count > 0)
+        {
+            bodyChildren.Add(SectionLabel($"Plugins ({mod.Plugins.Count})"));
+            foreach (var plugin in mod.Plugins)
+            {
+                bodyChildren.Add(new Container
+                {
+                    DefaultStyle = new Style { Width = Length.Percent(100), Padding = new Edges(4, 6), BackgroundColor = p.Input, BorderColor = p.SubtleBorder, BorderWidth = 1, BorderRadius = p.Radius(6) },
+                    Children = [new Text { Content = plugin, FontSize = 11, FontFamily = "Consolas", Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }]
+                });
+            }
+        }
+
+        bodyChildren.Add(SectionLabel("Notes"));
+        bodyChildren.Add(new TextArea
+        {
+            Value = mod.Notes ?? string.Empty,
+            Placeholder = "Add a note about this mod…",
+            MinimumRows = 3,
+            MaximumRows = 5,
+            Style = new Style { Width = Length.Percent(100), Height = 74 },
+            OnChange = (Action<string>)(v => { mod.Notes = v; })
+        });
+
+        return new Container
+        {
+            DefaultStyle = new Style
+            {
+                Position = PositionType.Absolute,
+                Right = 0,
+                Top = 0,
+                Bottom = 0,
+                Width = 344,
+                BackgroundColor = p.Card,
+                BorderColor = p.Border,
+                BorderStartColor = p.Border,
+                BorderStartWidth = 1,
+                FlexShrink = 0
+            },
+            Children =
+            [
+                new Column
+                {
+                    Width = Length.Percent(100),
+                    Height = Length.Percent(100),
+                    Children =
+                    [
+                        new Row
+                        {
+                            Gap = 8,
+                            Padding = new Edges(10, 14),
+                            Width = Length.Percent(100),
+                            AlignItems = AlignItems.Center,
+                            Children =
+                            [
+                                new Column
+                                {
+                                    Flex = 1,
+                                    MinWidth = 0,
+                                    Gap = 2,
+                                    Children =
+                                    [
+                                        new Text { Content = mod.Name, FontSize = 14, FontWeight = 700, Color = p.TextPrimary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis },
+                                        new Text
+                                        {
+                                            Content = $"{mod.Author ?? "Unknown"} · v{mod.Version} · {(string.IsNullOrWhiteSpace(mod.ImportedFrom) ? "Local" : mod.ImportedFrom)}",
+                                            FontSize = 11,
+                                            Color = p.TextSecondary,
+                                            TextWrap = TextWrap.NoWrap,
+                                            TextMaxLines = 1,
+                                            TextTrimming = TextTrimming.Ellipsis
+                                        }
+                                    ]
+                                },
+                                SkylightUi.Tip(
+                                    new IconButton
+                                    {
+                                        Icon = SkylightIcons.Remove(p.TextSecondary, 14),
+                                        Variant = ButtonVariant.Ghost,
+                                        Density = Density.Compact,
+                                        AccessibilityName = "Close details",
+                                        OnClick = (Action)(() => { _detailsModId = null; Rebuild(); })
+                                    },
+                                    "Close details")
+                            ]
+                        },
+                        new Container
+                        {
+                            DefaultStyle = new Style { Flex = 1, MinHeight = 0, Width = Length.Percent(100), OverflowY = Overflow.Scroll, Padding = new Edges(10, 14) },
+                            Children = [new Column { Gap = 8, Width = Length.Percent(100), Children = bodyChildren }]
+                        },
+                        new Row
+                        {
+                            Gap = 6,
+                            FlexWrap = FlexWrap.Wrap,
+                            Padding = new Edges(8, 12),
+                            Width = Length.Percent(100),
+                            AlignItems = AlignItems.Center,
+                            Children =
+                            [
+                                new ActionButton(mod.Enabled ? "Disable" : "Enable", (Action)(() => ToggleModFast(mod, !mod.Enabled)), ButtonVariant.Outline) { Density = Density.Compact },
+                                SkylightUi.Tip(
+                                    new IconButton { Icon = SkylightIcons.ArrowUp(p.TextPrimary, 13), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Move up", OnClick = (Action)(() => _ = MoveBatchOrSingleAsync(mod, -1)) },
+                                    "Move up"),
+                                SkylightUi.Tip(
+                                    new IconButton { Icon = SkylightIcons.ArrowDown(p.TextPrimary, 13), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Move down", OnClick = (Action)(() => _ = MoveBatchOrSingleAsync(mod, +1)) },
+                                    "Move down"),
+                                new ActionButton("Reinstall", (Action)(() => _ = ReinstallModAsync(mod)), ButtonVariant.Outline) { Density = Density.Compact },
+                                SkylightUi.Spacer(),
+                                new ActionButton("Remove", (Action)(() => _ = RemoveSelectedOrSingleAsync(mod, false)), ButtonVariant.Ghost) { Density = Density.Compact }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        };
+    }
+
+    private List<Blob> BuildToolbarChildren(GooUiContext ui, SkylightThemePalette p, List<SelectionItem> sortItems, bool narrowToolbar, ModEntry? selectedMod)
+    {
+        var ctrl = ui.Controller;
+        var children = new List<Blob>
+        {
+            SkylightUi.Tip(
+                new TextField
+                {
+                    Value = _search,
+                    Placeholder = "Filter mods…",
+                    Clearable = true,
+                    Density = Density.Compact,
+                    Style = new Style { Width = Length.Percent(100) },
+                    OnChange = (Action<string>)(v => { _search = v; Rebuild(); })
+                },
+                "Filter mod rows by mod name, category, or owning plugin",
+                wrapperStyle: new Style { Flex = 1, MinWidth = 150, MaxWidth = narrowToolbar ? null : 320 })
+        };
+
+        if (narrowToolbar)
+        {
+            children.Add(BuildCategoryDropdown(ui, p));
+        }
+
+        children.Add(SkylightUi.Tip(
+            new ComboBox
+            {
+                Items = sortItems,
+                SelectedId = _sortBy,
+                Density = Density.Compact,
+                Style = new Style { Width = 136 },
+                OnSelect = (Action<string>)(id => { _sortBy = id; Rebuild(); })
+            },
+            "Change display sort order (Deployment always follows numeric priority)"));
+
+        children.Add(SkylightUi.Tip(
+            new ActionButton("Group Color", (Action)(() => _ = GroupByColorAsync()), ButtonVariant.Outline) { Density = Density.Compact },
+            "Reorder mod priorities to group mods together by category & color"));
+
+        if (!narrowToolbar)
+        {
+            children.Add(SkylightUi.Divider(p));
+            children.Add(SkylightUi.Tip(
+                new IconButton { Icon = SkylightIcons.ArrowUp(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Move Up", Disabled = selectedMod == null && _selectedModIds.Count == 0, OnClick = (Action)(() => _ = MoveBatchOrSingleAsync(selectedMod, -1)) },
+                "Move selected mod(s) higher in the list (Ctrl+Up)"));
+            children.Add(SkylightUi.Tip(
+                new IconButton { Icon = SkylightIcons.ArrowDown(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Move Down", Disabled = selectedMod == null && _selectedModIds.Count == 0, OnClick = (Action)(() => _ = MoveBatchOrSingleAsync(selectedMod, +1)) },
+                "Move selected mod(s) lower in the list (Ctrl+Down)"));
+            children.Add(SkylightUi.Tip(
+                new IconButton { Icon = SkylightIcons.Folder(p.TextPrimary), Variant = ButtonVariant.Outline, Density = Density.Compact, AccessibilityName = "Open Folder", Disabled = selectedMod == null, OnClick = (Action)(() => OpenFolder(selectedMod)) },
+                "Open selected mod's staging folder in Windows Explorer"));
+            // Chips get their own line so the search and sort controls stay put as categories grow.
+            children.Add(BuildCategoryChips(ui, p));
+        }
+
+        return children;
+    }
+
+    private static Dictionary<string, int> CategoryCounts(GooUiContext ui)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in ui.Controller.State.Mods)
+            counts[m.Category] = counts.TryGetValue(m.Category, out var n) ? n + 1 : 1;
+        return counts;
+    }
+
+    private static List<(string Name, string ColorHex, int Count)> OrderedCategories(GooUiContext ui)
+    {
+        var counts = CategoryCounts(ui);
+        var list = ui.Controller.State.Settings.Categories
+            .OrderBy(c => c.SortOrder)
+            .Select(c => (c.Name, c.ColorHex, counts.TryGetValue(c.Name, out var n) ? n : 0))
+            .ToList();
+        foreach (var name in counts.Keys)
+        {
+            if (!list.Any(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                list.Add((name, "#64748B", counts[name]));
+        }
+        return list;
+    }
+
+    private Blob BuildCategoryChips(GooUiContext ui, SkylightThemePalette p)
+    {
+        var cats = OrderedCategories(ui);
+        int total = ui.Controller.State.Mods.Count;
+        var chips = new List<Blob>
+        {
+            BuildChip(p, "All", null, total, _categoryFilters.Count == 0, () => ToggleCategoryFilter(null))
+        };
+        foreach (var c in cats.Where(c => c.Count > 0 || _categoryFilters.Contains(c.Name)))
+        {
+            var name = c.Name;
+            chips.Add(BuildChip(p, c.Name, c.ColorHex, c.Count, _categoryFilters.Contains(c.Name), () => ToggleCategoryFilter(name)));
+        }
+        return new Row { Gap = 5, Width = Length.Percent(100), AlignItems = AlignItems.Center, FlexWrap = FlexWrap.Wrap, Children = chips };
+    }
+
+    private static Blob BuildChip(SkylightThemePalette p, string label, string? dotHex, int count, bool active, Action onClick)
+    {
+        var rowChildren = new List<Blob>();
+        if (!string.IsNullOrWhiteSpace(dotHex))
+        {
+            rowChildren.Add(new Container
+            {
+                DefaultStyle = new Style { Width = 7, Height = 7, BorderRadius = p.Radius(4), BackgroundColor = GooThemeService.ParseHex(dotHex, p.Accent), FlexShrink = 0 }
+            });
+        }
+        rowChildren.Add(new Text
+        {
+            Content = $"{label}  {count}",
+            FontSize = 11.5,
+            FontWeight = 600,
+            Color = active ? p.TextPrimary : p.TextSecondary,
+            TextWrap = TextWrap.NoWrap,
+            TextMaxLines = 1
+        });
+
+        return new Container
+        {
+            DefaultStyle = new Style
+            {
+                Height = 26,
+                Padding = new Edges(0, 9),
+                BorderRadius = p.Radius(13),
+                BackgroundColor = active ? p.Accent.WithAlpha(0.18) : Color.Transparent,
+                BorderColor = active ? p.Accent.WithAlpha(0.45) : p.Border,
+                BorderWidth = 1,
+                Cursor = Cursor.Pointer,
+                FlexDirection = FlexDirection.Row, AlignItems = AlignItems.Center
+            },
+            HoverStyle = active ? null : new Style { BackgroundColor = p.Hover },
+            OnClick = (Action)onClick,
+            Children = [new Row { Gap = 6, AlignItems = AlignItems.Center, Children = rowChildren }]
+        };
+    }
+
+    private Blob BuildCategoryDropdown(GooUiContext ui, SkylightThemePalette p)
+    {
+        var cats = OrderedCategories(ui);
+        int total = ui.Controller.State.Mods.Count;
+        int changed = _categoryFilters.Count;
+
+        var triggerChildren = new List<Blob>
+        {
+            SkylightIcons.Filter(changed > 0 ? p.Accent : p.TextSecondary, 14),
+            new Text { Content = "Categories", FontSize = 12, FontWeight = 600, Color = p.TextPrimary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+            SkylightIcons.ChevronDown(p.TextSecondary, 12)
+        };
+        if (changed > 0)
+        {
+            triggerChildren.Add(new Container
+            {
+                DefaultStyle = new Style
+                {
+                    MinWidth = 17,
+                    Height = 17,
+                    Padding = new Edges(0, 4),
+                    BorderRadius = p.Radius(9),
+                    BackgroundColor = p.Accent,
+                    AlignItems = AlignItems.Center,
+                    JustifyContent = JustifyContent.Center,
+                    FlexShrink = 0
+                },
+                Children = [new Text { Content = changed.ToString(), FontSize = 10, FontWeight = 700, Color = p.OnAccent, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }]
+            });
+        }
+
+        var items = new List<MenuItem>
+        {
+            new()
+            {
+                Id = "__all__",
+                Label = $"All categories  ({total})",
+                Checked = changed == 0,
+                OnClick = (Action)(() => { _categoryFilters.Clear(); Rebuild(); })
+            },
+            MenuItem.Divider("cat-sep")
+        };
+        foreach (var c in cats)
+        {
+            var name = c.Name;
+            items.Add(new MenuItem
+            {
+                Id = "cat:" + c.Name,
+                Label = $"{c.Name}  ({c.Count})",
+                Checked = _categoryFilters.Contains(c.Name),
+                Leading = new Container
+                {
+                    DefaultStyle = new Style { Width = 9, Height = 9, BorderRadius = p.Radius(5), BackgroundColor = GooThemeService.ParseHex(c.ColorHex, p.Accent), FlexShrink = 0 }
+                },
+                OnClick = (Action)(() => { ToggleCategoryFilter(name); })
+            });
+        }
+        items.Add(MenuItem.Divider("cat-sep2"));
+        items.Add(new MenuItem
+        {
+            Id = "cat-clear",
+            Label = "Clear filter",
+            Disabled = changed == 0,
+            OnClick = (Action)(() => { _categoryFilters.Clear(); Rebuild(); })
+        });
+
+        return new Container
+        {
+            Children =
+            [
+                new Container
+                {
+                    Handle = _catDropHandle,
+                    DefaultStyle = new Style
+                    {
+                        Height = 32,
+                        Padding = new Edges(0, 10),
+                        BorderRadius = p.Radius(7),
+                        BackgroundColor = changed > 0 ? p.Accent.WithAlpha(0.16) : p.Card,
+                        BorderColor = changed > 0 ? p.Accent.WithAlpha(0.45) : p.Border,
+                        BorderWidth = 1,
+                        Cursor = Cursor.Pointer,
+                        FlexDirection = FlexDirection.Row, AlignItems = AlignItems.Center
+                    },
+                    HoverStyle = new Style { BackgroundColor = p.Hover },
+                    OnClick = (Action)(() => { _catMenuOpen = !_catMenuOpen; Rebuild(); }),
+                    Children = [new Row { Gap = 6, AlignItems = AlignItems.Center, Children = triggerChildren }]
+                },
+                new Menu
+                {
+                    Anchor = _catDropHandle,
+                    Open = _catMenuOpen,
+                    DismissOnActivate = false,
+                    Items = items,
+                    OnOpenChange = (Action<bool>)(open => { _catMenuOpen = open; Rebuild(); }),
+                    Style = new Style { Width = 272, MinWidth = 240, Padding = new Edges(5) },
+                    ItemStyle = new Style { Height = 30, Padding = new Edges(4, 9), FontSize = 12.5 }
+                }
+            ]
+        };
+    }
+
+    private void ToggleCategoryFilter(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            _categoryFilters.Clear();
+        else if (!_categoryFilters.Remove(name))
+            _categoryFilters.Add(name);
+        Rebuild();
+    }
+
+    private Blob BuildBatchBar(GooUiContext ui, SkylightThemePalette p)
+    {
+        int count = _selectedModIds.Count;
+        return new Container
+        {
+            DefaultStyle = new Style
+            {
+                BackgroundColor = p.Accent.WithAlpha(0.12),
+                BorderColor = p.Accent.WithAlpha(0.4),
+                BorderWidth = 1,
+                BorderRadius = p.Radius(10),
+                Padding = new Edges(6, 8),
+                Width = Length.Percent(100)
+            },
+            Children =
+            [
+                new Row
+                {
+                    Gap = 6,
+                    AlignItems = AlignItems.Center,
+                    FlexWrap = FlexWrap.Wrap,
+                    Width = Length.Percent(100),
+                    Children =
+                    [
+                        new Text { Content = $"{count} selected", FontSize = 12, FontWeight = 700, Color = p.Accent, Padding = new Edges(0, 4, 0, 6), TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+                        new ActionButton("Enable", (Action)(() => SetSelectedModsEnabled(true)), ButtonVariant.Subtle) { Density = Density.Compact },
+                        new ActionButton("Disable", (Action)(() => SetSelectedModsEnabled(false)), ButtonVariant.Subtle) { Density = Density.Compact },
+                        SkylightUi.Divider(p),
+                        new ActionButton("Up", (Action)(() => _ = MoveBatchOrSingleAsync(null, -1)), ButtonVariant.Subtle) { Leading = SkylightIcons.ArrowUp(p.TextPrimary, 13), Density = Density.Compact },
+                        new ActionButton("Down", (Action)(() => _ = MoveBatchOrSingleAsync(null, +1)), ButtonVariant.Subtle) { Leading = SkylightIcons.ArrowDown(p.TextPrimary, 13), Density = Density.Compact },
+                        new ActionButton("Remove", (Action)(() => _ = RemoveSelectedOrSingleAsync(null, false)), ButtonVariant.Subtle) { Leading = SkylightIcons.Remove(p.Loss, 13), Density = Density.Compact },
+                        SkylightUi.Spacer(),
+                        SkylightUi.Tip(
+                            new IconButton
+                            {
+                                Icon = SkylightIcons.Remove(p.TextSecondary, 13),
+                                Variant = ButtonVariant.Ghost,
+                                Density = Density.Compact,
+                                AccessibilityName = "Clear selection",
+                                OnClick = (Action)(() =>
+                                {
+                                    _selectedModIds.Clear();
+                                    _selectedModId = null;
+                                    Rebuild();
+                                })
+                            },
+                            "Clear selection (Esc)")
+                    ]
+                }
+            ]
         };
     }
 
@@ -660,7 +1225,7 @@ public sealed class ModsView : Cell<GooUiContext>
         {
             Width = Length.Percent(100),
             Height = Length.Percent(100),
-            AlignItems = AlignItems.Center,
+            FlexDirection = FlexDirection.Row, AlignItems = AlignItems.Center,
             JustifyContent = center ? JustifyContent.Center : JustifyContent.Start
         },
         OnPointerDown = (Action<PointerEvent>)(pe =>
@@ -697,7 +1262,7 @@ public sealed class ModsView : Cell<GooUiContext>
                 {
                     Width = Length.Percent(100),
                     Height = Length.Percent(100),
-                    AlignItems = AlignItems.Center,
+                    FlexDirection = FlexDirection.Row, AlignItems = AlignItems.Center,
                     JustifyContent = center ? JustifyContent.Center : JustifyContent.Start
                 })
         ]
@@ -710,7 +1275,7 @@ public sealed class ModsView : Cell<GooUiContext>
             Width = Length.Percent(100),
             Height = Length.Percent(100),
             BackgroundColor = Color.Black.WithAlpha(0.002),
-            AlignItems = AlignItems.Center,
+            FlexDirection = FlexDirection.Row, AlignItems = AlignItems.Center,
             JustifyContent = center ? JustifyContent.Center : JustifyContent.Start
         },
         OnPointerDown = (Action<PointerEvent>)(pe =>
@@ -754,6 +1319,12 @@ public sealed class ModsView : Cell<GooUiContext>
             if (_contextMenuOpen)
             {
                 _contextMenuOpen = false;
+                Rebuild();
+                return true;
+            }
+            if (_detailsModId != null)
+            {
+                _detailsModId = null;
                 Rebuild();
                 return true;
             }
@@ -929,7 +1500,7 @@ public sealed class ModsView : Cell<GooUiContext>
                     {
                         Width = 10,
                         Height = 10,
-                        BorderRadius = 5,
+                        BorderRadius = GooThemeService.Current.Radius(5),
                         BackgroundColor = GooThemeService.ParseHex(cat.ColorHex, GooThemeService.Current.Accent)
                     }
                 },
@@ -950,6 +1521,7 @@ public sealed class ModsView : Cell<GooUiContext>
         }
 
         items.Add(new() { Id = "cat-menu", Label = $"Set Category / Color{suffix}", Children = catChildren });
+        items.Add(new("details", "View Details", (Action)(() => { _detailsModId = mod.Id; _contextMenuOpen = false; Rebuild(); })));
         items.Add(new("edit-meta", "Edit Name & Notes...", (Action)(() => { ui.EditingModDetails = mod; ui.NotifyChanged(); })));
         items.Add(new("inspect", "Inspect Overrides in Graph", (Action)(() => ui.InspectModInGraph(mod.Name))));
         items.Add(MenuItem.Divider("div1"));
@@ -1070,7 +1642,7 @@ public sealed class ModsView : Cell<GooUiContext>
         {
             var mod = await Props.Controller.InstallArchiveInteractiveAsync(
                 path,
-                (pkg, env) => Props.PromptFomodAsync(pkg, env).GetAwaiter().GetResult());
+                Props.PromptFomodAsync);
             _statusText = mod != null ? $"Installed '{mod.Name}' ({mod.FileCount} files)." : "FOMOD installation cancelled.";
             Props.ShowToast(mod != null ? "Mod installed" : "Cancelled", _statusText, mod != null ? Tone.Success : Tone.Neutral);
         }
@@ -1107,7 +1679,7 @@ public sealed class ModsView : Cell<GooUiContext>
             var updated = await Props.Controller.ReinstallModInteractiveAsync(
                 mod,
                 archivePath,
-                (pkg, env) => Props.PromptFomodAsync(pkg, env).GetAwaiter().GetResult());
+                Props.PromptFomodAsync);
             _statusText = updated ? $"Reinstalled '{mod.Name}'." : "Reinstall cancelled.";
         }
         catch (Exception ex)

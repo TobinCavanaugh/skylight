@@ -1,0 +1,29 @@
+{
+  "id": "Midnight",
+  "name": "Midnight Slate",
+  "description": "Balanced dark slate with cobalt accents",
+  "light": false,
+  "rounding": "default",
+  "cornerRadius": 8,
+  "colors": {
+    "surface": "#0E131B",
+    "rail": "#141B26",
+    "card": "#18202D",
+    "header": "#1F2938",
+    "rowAlt": "#131924",
+    "hover": "#242F42",
+    "selection": "#2D4776",
+    "border": "#2C394E",
+    "subtleBorder": "#1E2838",
+    "input": "#131923",
+    "console": "#0B0F16",
+    "text": "#E8EEF7",
+    "mutedText": "#9AA8BE",
+    "code": "#A5D8FF",
+    "accent": "#3B82F6",
+    "onAccent": "#FFFFFF",
+    "win": "#4ADE80",
+    "loss": "#FB7185",
+    "warning": "#FBBF24"
+  }
+}

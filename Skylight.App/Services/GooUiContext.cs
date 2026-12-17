@@ -41,6 +41,11 @@ public sealed class GooUiContext
 
     // Active custom modals
     public bool LaunchConfigOpen { get; set; }
+    public bool InstallLinkModalOpen { get; set; }
+    public bool MiniBrowserModalOpen { get; set; }
+    public MiniBrowserTarget? MiniBrowserTarget { get; set; }
+    public List<MiniBrowserFile> MiniBrowserFiles { get; set; } = new();
+    public bool MiniBrowserQueued { get; set; }
     public bool CategoryEditorOpen { get; set; }
     public bool ProfileManagerOpen { get; set; }
     public bool ColumnManagerOpen { get; set; }
@@ -97,6 +102,17 @@ public sealed class GooUiContext
                 RootChanged?.Invoke();
                 return true;
             }
+            if (MiniBrowserModalOpen)
+            {
+                _ = CloseMiniBrowserModalAsync(queueDownload: true);
+                return true;
+            }
+            if (InstallLinkModalOpen)
+            {
+                InstallLinkModalOpen = false;
+                RootChanged?.Invoke();
+                return true;
+            }
             if (LaunchConfigOpen)
             {
                 LaunchConfigOpen = false;
@@ -123,7 +139,7 @@ public sealed class GooUiContext
             }
         }
 
-        if (ConfirmOpen || FomodModalOpen || ProfileManagerOpen || LaunchConfigOpen || CategoryEditorOpen || ColumnManagerOpen || EditingModDetails != null)
+        if (ConfirmOpen || FomodModalOpen || ProfileManagerOpen || LaunchConfigOpen || CategoryEditorOpen || ColumnManagerOpen || EditingModDetails != null || InstallLinkModalOpen || MiniBrowserModalOpen)
             return false;
 
         bool editingText = _mainWindow?.Focus.EditsText ?? false;
@@ -145,9 +161,10 @@ public sealed class GooUiContext
         _mainWindow?.Post(() =>
         {
             if (_mainWindow != null &&
-                !string.Equals(Controller.State.Settings.Theme, GooThemeService.Current.Id, StringComparison.OrdinalIgnoreCase))
+                (!string.Equals(Controller.State.Settings.Theme, GooThemeService.Current.Id, StringComparison.OrdinalIgnoreCase) ||
+                 Controller.State.Settings.DisableRounding != GooThemeService.Current.DisableRounding))
             {
-                GooThemeService.ApplyToWindow(_mainWindow, Controller.State.Settings.Theme);
+                GooThemeService.ApplyToWindow(_mainWindow, Controller.State.Settings.Theme, Controller.State.Settings.DisableRounding);
             }
             RootChanged?.Invoke();
         });
@@ -279,6 +296,56 @@ public sealed class GooUiContext
             InitialPath = !string.IsNullOrWhiteSpace(initialPath) && Directory.Exists(initialPath) ? initialPath : string.Empty
         });
         return res.IsSuccess && res.Paths.Count > 0 ? res.Paths[0] : null;
+    }
+
+    public void OpenInstallLinkModal()
+    {
+        InstallLinkModalOpen = true;
+        RootChanged?.Invoke();
+    }
+
+    public void CloseInstallLinkModal()
+    {
+        InstallLinkModalOpen = false;
+        RootChanged?.Invoke();
+    }
+
+    public void OpenMiniBrowserModal(MiniBrowserTarget target)
+    {
+        MiniBrowserTarget = target;
+        MiniBrowserFiles = new List<MiniBrowserFile>();
+        MiniBrowserQueued = false;
+        InstallLinkModalOpen = false;
+        MiniBrowserModalOpen = true;
+        RootChanged?.Invoke();
+    }
+
+    /// <summary>Closes the in-app Mini-Browser preview and adds the selected file to the download queue.</summary>
+    public async Task CloseMiniBrowserModalAsync(bool queueDownload = true)
+    {
+        var target = MiniBrowserTarget;
+        bool alreadyQueued = MiniBrowserQueued;
+        MiniBrowserModalOpen = false;
+        MiniBrowserTarget = null;
+        MiniBrowserFiles = new List<MiniBrowserFile>();
+        MiniBrowserQueued = false;
+
+        if (queueDownload && target != null && !alreadyQueued)
+        {
+            await Controller.AddToDownloadQueueAsync(new QueuedNexusDownload
+            {
+                GameDomain = target.GameDomain,
+                ModId = target.ModId,
+                FileId = target.FileId,
+                ModName = target.ModName,
+                FileName = target.FileName,
+                Status = "Pending",
+                Notes = "Added from Install Mod link (" + target.NormalizedUrl + ")"
+            });
+            ShowToast("Added to download queue", $"{target.ModName} — {target.FileName}. Install it from Nexus Mods when ready.", Tone.Success);
+        }
+
+        RootChanged?.Invoke();
     }
 
     public void LaunchMiniBrowser(string? initialUrl = null)

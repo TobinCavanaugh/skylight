@@ -587,7 +587,7 @@ public sealed class AppController
 
     public async Task<ModEntry?> InstallArchiveInteractiveAsync(
         string archivePath,
-        Func<FomodPackage, FomodEnvironmentContext, IReadOnlySet<string>?> promptFomod,
+        Func<FomodPackage, FomodEnvironmentContext, Task<IReadOnlySet<string>?>> promptFomod,
         string? overrideModName = null,
         long? nexusModId = null,
         long? nexusFileId = null)
@@ -598,7 +598,7 @@ public sealed class AppController
         IReadOnlySet<string>? selections = null;
         if (prepared.FomodPackage != null)
         {
-            selections = promptFomod(prepared.FomodPackage, fomodEnv);
+            selections = await promptFomod(prepared.FomodPackage, fomodEnv);
             if (selections == null)
                 return null;
         }
@@ -624,7 +624,7 @@ public sealed class AppController
     public async Task<bool> ReinstallModInteractiveAsync(
         ModEntry existingMod,
         string archivePath,
-        Func<FomodPackage, FomodEnvironmentContext, IReadOnlySet<string>?> promptFomod)
+        Func<FomodPackage, FomodEnvironmentContext, Task<IReadOnlySet<string>?>> promptFomod)
     {
         using var prepared = await ArchiveInstaller.PrepareArchiveAsync(archivePath, State.Settings.StagingPath);
         var fomodEnv = new FomodEnvironmentContext(State.Settings, Plugins);
@@ -632,7 +632,7 @@ public sealed class AppController
         IReadOnlySet<string>? selections = null;
         if (prepared.FomodPackage != null)
         {
-            selections = promptFomod(prepared.FomodPackage, fomodEnv);
+            selections = await promptFomod(prepared.FomodPackage, fomodEnv);
             if (selections == null)
                 return false;
         }
@@ -673,7 +673,7 @@ public sealed class AppController
     }
 
     public Task<ModEntry?> InstallArchiveAsync(string archivePath) =>
-        InstallArchiveInteractiveAsync(archivePath, (pkg, env) => FomodService.GetRecommendedSelections(pkg, env));
+        InstallArchiveInteractiveAsync(archivePath, (pkg, env) => Task.FromResult<IReadOnlySet<string>?>(FomodService.GetRecommendedSelections(pkg, env)));
 
     public async Task<ModEntry> AddExistingModFolderAsync(string folderPath)
     {
@@ -890,7 +890,7 @@ public sealed class AppController
     public async Task<ModEntry?> InstallDownloadedArchiveWithQueueMetaAsync(
         string archivePath,
         QueuedNexusDownload? queueItem,
-        Func<FomodPackage, FomodEnvironmentContext, IReadOnlySet<string>?> promptFomod,
+        Func<FomodPackage, FomodEnvironmentContext, Task<IReadOnlySet<string>?>> promptFomod,
         string? knownName = null,
         string? knownAuthor = null,
         string? knownVersion = null,
@@ -922,7 +922,7 @@ public sealed class AppController
             }
             else
             {
-                selections = promptFomod(prepared.FomodPackage, fomodEnv);
+                selections = await promptFomod(prepared.FomodPackage, fomodEnv);
                 if (selections == null)
                     return null;
             }
@@ -964,7 +964,7 @@ public sealed class AppController
     public async Task<ModEntry?> DownloadAndInstallNxmAsync(
         string nxmUri,
         QueuedNexusDownload? queueItem,
-        Func<FomodPackage, FomodEnvironmentContext, IReadOnlySet<string>?> promptFomod,
+        Func<FomodPackage, FomodEnvironmentContext, Task<IReadOnlySet<string>?>> promptFomod,
         IProgress<double>? progress = null,
         Action<string>? statusUpdate = null)
     {

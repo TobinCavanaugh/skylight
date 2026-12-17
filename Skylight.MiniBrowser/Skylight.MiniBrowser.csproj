@@ -1,30 +1,36 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <ItemGroup>
-    <ProjectReference Include="..\Skylight.Core\Skylight.Core.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\Skylight.App\Services\AppController.cs" Link="Services\AppController.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
-    <PackageReference Include="WPF-UI" Version="4.3.0" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Page Remove="MiniBrowserApp.xaml" />
-    <ApplicationDefinition Include="MiniBrowserApp.xaml" />
-  </ItemGroup>
-
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UseWPF>true</UseWPF>
     <RootNamespace>Skylight.App</RootNamespace>
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Skylight.Core\Skylight.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Shares the main app's theme, controller, and FOMOD wizard. No WPF: that alone would double the download size. -->
+  <ItemGroup>
+    <Compile Include="..\Skylight.App\Services\*.cs" LinkBase="Services" />
+    <Compile Include="..\Skylight.App\Views\SkylightUi.cs;..\Skylight.App\Views\SkylightModals.cs" LinkBase="Views" />
+    <Content Include="..\Skylight.App\Themes\*.json" LinkBase="Themes" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Goo" Version="0.33.1" />
+    <PackageReference Include="Goo.Widgets" Version="0.24.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+
+  <!-- Only the core WebView2 API is used; drop the package's WPF and WinForms wrappers. -->
+  <Target Name="RemoveWebView2UiWrappers" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf' or '%(Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+    </ItemGroup>
+  </Target>
 
 </Project>

@@ -9,6 +9,12 @@
     <PackageReference Include="Goo.Widgets" Version="0.24.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="Themes\**\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>

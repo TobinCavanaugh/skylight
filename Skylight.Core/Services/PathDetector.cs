@@ -9,9 +9,13 @@ namespace Skylight.Core.Services;
 
 public static class PathDetector
 {
-    public static string DefaultWorkspaceRoot => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "SkylightModManager");
+    /// <summary>Data folder. Set SKYLIGHT_HOME to keep a separate workspace (portable setups, testing).</summary>
+    public static string DefaultWorkspaceRoot { get; } =
+        Environment.GetEnvironmentVariable("SKYLIGHT_HOME") is { } home && !string.IsNullOrWhiteSpace(home)
+            ? Path.GetFullPath(home)
+            : Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "SkylightModManager");
 
     public static string DefaultStateFilePath => Path.Combine(DefaultWorkspaceRoot, "state.json");
 

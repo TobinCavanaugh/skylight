@@ -13,7 +13,7 @@ using Skylight.Core.Services;
 
 namespace Skylight.App.Views;
 
-public sealed class SettingsView : Cell<GooUiContext>
+public sealed class SettingsView : PageCell
 {
     private bool _initialized;
     private string _gamePath = string.Empty;
@@ -26,6 +26,7 @@ public sealed class SettingsView : Cell<GooUiContext>
     private string _nexusKey = string.Empty;
     private string _nexusStatus = string.Empty;
     private string _mcpStatus = "Ready.";
+    private string _themeStatus = string.Empty;
 
     protected override Blob Build()
     {
@@ -46,25 +47,27 @@ public sealed class SettingsView : Cell<GooUiContext>
             _nexusKey = s.NexusApiKey ?? string.Empty;
         }
 
-        // Theme cards
+        // Theme cards (loaded from themes/*.json)
         var themeCards = new List<Blob>();
-        foreach (var theme in GooThemeService.BuiltInThemes)
+        foreach (var theme in GooThemeService.Themes)
         {
             bool selected = string.Equals(theme.Id, GooThemeService.Current.Id, StringComparison.OrdinalIgnoreCase);
             var capturedId = theme.Id;
+            var previewRadius = p.Radius(4);
             themeCards.Add(SkylightUi.Tip(
                 new Container
                 {
                     DefaultStyle = new Style
                     {
                         Width = 166,
-                        Padding = new Edges(9, 10),
+                        Padding = new Edges(8, 9),
                         BackgroundColor = theme.Card,
                         BorderColor = selected ? theme.Accent : theme.Border,
                         BorderWidth = selected ? 2 : 1,
-                        BorderRadius = 8,
+                        BorderRadius = p.Radius(9),
                         Cursor = Cursor.Pointer
                     },
+                    HoverStyle = new Style { BorderColor = selected ? theme.Accent : Color.Lerp(theme.Accent, theme.Border, 0.5) },
                     OnClick = (Action)(() => _ = SelectThemeAsync(capturedId)),
                     Children =
                     [
@@ -75,17 +78,56 @@ public sealed class SettingsView : Cell<GooUiContext>
                             [
                                 new Row
                                 {
-                                    Height = 24,
+                                    Height = 52,
                                     Width = Length.Percent(100),
+                                    BackgroundColor = theme.Surface,
+                                    BorderColor = theme.Border,
+                                    BorderWidth = 1,
+                                    BorderRadius = previewRadius,
                                     Children =
                                     [
-                                        new Container { DefaultStyle = new Style { Flex = 1, Height = 24, BackgroundColor = theme.Surface, BorderTopLeftRadius = 4, BorderBottomLeftRadius = 4 } },
-                                        new Container { DefaultStyle = new Style { Flex = 1, Height = 24, BackgroundColor = theme.Card } },
-                                        new Container { DefaultStyle = new Style { Width = 14, Height = 24, BackgroundColor = theme.Accent, BorderTopRightRadius = 4, BorderBottomRightRadius = 4 } }
+                                        new Column
+                                        {
+                                            Width = 34,
+                                            Height = Length.Percent(100),
+                                            BackgroundColor = theme.Rail,
+                                            Padding = new Edges(6, 4),
+                                            Gap = 4,
+                                            Children =
+                                            [
+                                                new Container { DefaultStyle = new Style { Width = 12, Height = 4, BorderRadius = previewRadius, BackgroundColor = theme.Accent } },
+                                                new Container { DefaultStyle = new Style { Width = 20, Height = 3, BorderRadius = previewRadius, BackgroundColor = theme.TextSecondary.WithAlpha(0.55) } },
+                                                new Container { DefaultStyle = new Style { Width = 16, Height = 3, BorderRadius = previewRadius, BackgroundColor = theme.TextSecondary.WithAlpha(0.4) } }
+                                            ]
+                                        },
+                                        new Column
+                                        {
+                                            Flex = 1,
+                                            Padding = new Edges(6, 6),
+                                            Gap = 4,
+                                            Children =
+                                            [
+                                                new Container { DefaultStyle = new Style { Width = 60, Height = 4, BorderRadius = previewRadius, BackgroundColor = theme.TextPrimary.WithAlpha(0.85) } },
+                                                new Container
+                                                {
+                                                    DefaultStyle = new Style
+                                                    {
+                                                        Flex = 1,
+                                                        BackgroundColor = theme.Card,
+                                                        BorderColor = theme.Border,
+                                                        BorderWidth = 1,
+                                                        BorderRadius = previewRadius,
+                                                        FlexDirection = FlexDirection.Row, AlignItems = AlignItems.Center,
+                                                        Padding = new Edges(0, 5)
+                                                    },
+                                                    Children = [new Container { DefaultStyle = new Style { Width = 26, Height = 5, BorderRadius = previewRadius, BackgroundColor = theme.Accent } }]
+                                                }
+                                            ]
+                                        }
                                     ]
                                 },
-                                new Text { Content = theme.DisplayName, FontSize = 12.5, FontWeight = 600, Color = theme.TextPrimary },
-                                new Text { Content = theme.IsLight ? "Light theme" : "Dark theme", FontSize = 11, Color = theme.TextSecondary }
+                                new Text { Content = theme.DisplayName, FontSize = 12.5, FontWeight = 600, Color = theme.TextPrimary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis },
+                                new Text { Content = (theme.IsLight ? "Light" : "Dark") + " \u2022 " + theme.Subtitle, FontSize = 10.5, Color = theme.TextSecondary, TextWrap = TextWrap.Wrap, TextMaxLines = 2, TextTrimming = TextTrimming.Ellipsis }
                             ]
                         }
                     ]
@@ -126,11 +168,69 @@ public sealed class SettingsView : Cell<GooUiContext>
                             p,
                             $"Appearance & Color Theme ({ui.Controller.State.ActiveProfileName})",
                             "Applies immediately and saves to the active profile so each profile can have its own look.",
-                            new Row { Gap = 8, FlexWrap = FlexWrap.Wrap, Children = themeCards },
+                            new Column
+                            {
+                                Gap = 10,
+                                Width = Length.Percent(100),
+                                Children =
+                                [
+                                    new Row { Gap = 8, FlexWrap = FlexWrap.Wrap, Children = themeCards },
+                                    new Container { DefaultStyle = new Style { Height = 1, BackgroundColor = p.SubtleBorder, Width = Length.Percent(100) } },
+                                    new Row
+                                    {
+                                        Gap = 8,
+                                        AlignItems = AlignItems.Center,
+                                        FlexWrap = FlexWrap.Wrap,
+                                        Width = Length.Percent(100),
+                                        Children =
+                                        [
+                                            new Checkbox
+                                            {
+                                                Value = s.DisableRounding,
+                                                Label = "Disable rounding (square corners)",
+                                                Density = Density.Compact,
+                                                OnChange = (Action<bool>)(v => _ = ToggleRoundingAsync(v))
+                                            },
+                                            SkylightUi.Divider(p),
+                                            SkylightUi.Tip(
+                                                new ActionButton("Open Themes Folder", (Action)OpenThemesFolder, ButtonVariant.Outline)
+                                                {
+                                                    Leading = SkylightIcons.Folder(p.TextPrimary, 13),
+                                                    Density = Density.Compact
+                                                },
+                                                $"Open {GooThemeService.ThemesDirectory} in Explorer. Each theme is a JSON file."),
+                                            SkylightUi.Tip(
+                                                new ActionButton("Reload Themes", (Action)ReloadThemes, ButtonVariant.Outline)
+                                                {
+                                                    Leading = SkylightIcons.Refresh(p.TextPrimary, 13),
+                                                    Density = Density.Compact
+                                                },
+                                                "Re-read all *.json theme files from the themes folder"),
+                                            new Text
+                                            {
+                                                Content = string.IsNullOrEmpty(_themeStatus) ? DefaultThemeStatus() : _themeStatus,
+                                                FontSize = 11.5,
+                                                Color = GooThemeService.LastLoadErrors.Count > 0 ? p.Warning : p.TextSecondary,
+                                                Flex = 1,
+                                                MinWidth = 180,
+                                                TextWrap = TextWrap.Wrap
+                                            }
+                                        ]
+                                    },
+                                    new Text
+                                    {
+                                        Content = "Themes live as JSON files in the themes folder. Copy a file, change its colors, cornerRadius, or set \"rounding\": \"none\", then click Reload Themes. Set cornerRadius to 0 or turn on Disable rounding to remove all corner rounding.",
+                                        FontSize = 11.5,
+                                        Color = p.TextSecondary,
+                                        TextWrap = TextWrap.Wrap
+                                    }
+                                ]
+                            },
                             headerAction: new Row
                             {
                                 Gap = 10,
                                 AlignItems = AlignItems.Center,
+                                FlexWrap = FlexWrap.Wrap,
                                 Children =
                                 [
                                     SkylightUi.Tip(
@@ -171,7 +271,66 @@ public sealed class SettingsView : Cell<GooUiContext>
                                     PathRow(p, "My Games (SKSE)", _myGamesPath, v => { _myGamesPath = v; Rebuild(); },
                                         SkylightUi.Tip(new ActionButton("Browse", (Action)(() => _ = BrowseFolderAsync("Select My Games Folder", v => _myGamesPath = v)), ButtonVariant.Outline) { Density = Density.Compact }, "Documents\\My Games\\Skyrim Special Edition folder containing INIs and SKSE logs")),
                                     PathRow(p, "LOOT Executable", _lootExe, v => { _lootExe = v; Rebuild(); },
-                                        SkylightUi.Tip(new ActionButton("Browse", (Action)(() => _ = BrowseLootAsync()), ButtonVariant.Outline) { Density = Density.Compact }, "Optional path to LOOT.exe for external load-order sorting")),
+                                        SkylightUi.Tip(new ActionButton("Browse", (Action)(() => _ = BrowseLootAsync()), ButtonVariant.Outline) { Density = Density.Compact }, "Optional path to LOOT.exe for external load-order sorting"))
+                                ]
+                            },
+                            maxWidth: 960),
+
+                        SkylightUi.PanelCard(
+                            p,
+                            "Deployment",
+                            "How files are written to Skyrim Data",
+                            new Column
+                            {
+                                Gap = 8,
+                                Width = Length.Percent(100),
+                                Children =
+                                [
+                                    new Row
+                                    {
+                                        Gap = 10,
+                                        AlignItems = AlignItems.Center,
+                                        FlexWrap = FlexWrap.Wrap,
+                                        Width = Length.Percent(100),
+                                        Children =
+                                        [
+                                            new Container
+                                            {
+                                                DefaultStyle = new Style
+                                                {
+                                                    Padding = 3,
+                                                    BackgroundColor = p.Input,
+                                                    BorderColor = p.Border,
+                                                    BorderWidth = 1,
+                                                    BorderRadius = p.Radius(9)
+                                                },
+                                                Children =
+                                                [
+                                                    new Row
+                                                    {
+                                                        Gap = 2,
+                                                        AlignItems = AlignItems.Center,
+                                                        Children =
+                                                        [
+                                                            DeployMethodButton(p, "hardlink", "Hardlink", _deployMethod),
+                                                            DeployMethodButton(p, "copy", "Copy", _deployMethod)
+                                                        ]
+                                                    }
+                                                ]
+                                            },
+                                            new Text
+                                            {
+                                                Content = _deployMethod == "hardlink"
+                                                    ? "Instant, zero extra disk space. Needs Staging and Skyrim on the same drive."
+                                                    : "Copies every file into Skyrim Data. Works across drives but is slower and uses disk space.",
+                                                FontSize = 11.5,
+                                                Color = p.TextSecondary,
+                                                Flex = 1,
+                                                MinWidth = 200,
+                                                TextWrap = TextWrap.Wrap
+                                            }
+                                        ]
+                                    },
                                     new Row
                                     {
                                         Gap = 8,
@@ -180,29 +339,27 @@ public sealed class SettingsView : Cell<GooUiContext>
                                         Width = Length.Percent(100),
                                         Children =
                                         [
-                                            new Text { Content = "Deploy Method", FontSize = 12.5, Color = p.TextSecondary, DefaultStyle = new Style { Width = 135 } },
                                             SkylightUi.Tip(
-                                                new ComboBox
+                                                new Checkbox
                                                 {
-                                                    SelectedId = _deployMethod,
+                                                    Value = s.AutoGitCheckpointOnDeploy,
+                                                    Label = "Create a Git checkpoint on every Deploy",
                                                     Density = Density.Compact,
-                                                    Style = new Style { Width = 220 },
-                                                    Items = [new("hardlink", "Hardlink (Instant, Zero-Copy)"), new("copy", "Copy (Cross-Drive)")],
-                                                    OnSelect = (Action<string>)(id => { _deployMethod = id; Rebuild(); })
+                                                    OnChange = (Action<bool>)(v => _ = ToggleAutoCheckpointAsync(v))
                                                 },
-                                                "Hardlink requires Staging & Skyrim Data on the same drive and deploys near-instantly with zero extra disk usage"),
-                                            SkylightUi.Tip(
-                                                new ActionButton("Launch Executables...", (Action)(() => { ui.LaunchConfigOpen = true; ui.NotifyChanged(); }), ButtonVariant.Outline) { Density = Density.Compact },
-                                                "Add, remove, reorder, and customize Quick Launch .exe targets"),
+                                                "Roll back a broken load order in one click"),
                                             SkylightUi.Tip(
                                                 new Checkbox
                                                 {
                                                     Value = s.AutoDeployOnLaunch,
-                                                    Label = "Auto-deploy on game launch",
+                                                    Label = "Auto-deploy before launching SKSE64",
                                                     Density = Density.Compact,
                                                     OnChange = (Action<bool>)(v => _ = ToggleAutoDeployOnLaunchAsync(v))
                                                 },
-                                                "Automatically deploy active mods and plugins.txt right before launching SKSE64 / Skyrim SE")
+                                                "Applies pending toggles and priorities before launch"),
+                                            SkylightUi.Tip(
+                                                new ActionButton("Launch Executables...", (Action)(() => { ui.LaunchConfigOpen = true; ui.NotifyChanged(); }), ButtonVariant.Outline) { Density = Density.Compact },
+                                                "Add, remove, reorder, and customize Quick Launch .exe targets")
                                         ]
                                     }
                                 ]
@@ -328,10 +485,91 @@ public sealed class SettingsView : Cell<GooUiContext>
         };
     }
 
+    private Blob DeployMethodButton(SkylightThemePalette p, string id, string label, string current)
+    {
+        bool active = string.Equals(id, current, StringComparison.OrdinalIgnoreCase);
+        var captured = id;
+        return new Container
+        {
+            DefaultStyle = new Style
+            {
+                Height = 28,
+                Padding = new Edges(0, 12),
+                BorderRadius = p.Radius(7),
+                BackgroundColor = active ? p.Header : Color.Transparent,
+                Cursor = Cursor.Pointer,
+                AlignItems = AlignItems.Center,
+                JustifyContent = JustifyContent.Center
+            },
+            HoverStyle = active ? null : new Style { BackgroundColor = p.Hover },
+            OnClick = (Action)(() => { _deployMethod = captured; Rebuild(); }),
+            Children =
+            [
+                new Text { Content = label, FontSize = 12, FontWeight = active ? 600 : 500, Color = active ? p.TextPrimary : p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
+            ]
+        };
+    }
+
+    private async Task ToggleAutoCheckpointAsync(bool enabled)
+    {
+        Props.Controller.State.Settings.AutoGitCheckpointOnDeploy = enabled;
+        await Props.Controller.SaveOnlyAsync();
+    }
+
+    private static string DefaultThemeStatus()
+    {
+        int count = GooThemeService.Themes.Count;
+        int files = GooThemeService.LastLoadedFileCount;
+        if (GooThemeService.LastLoadErrors.Count > 0)
+            return $"{count} themes loaded ({files} JSON files). {GooThemeService.LastLoadErrors.Count} file(s) had errors: {string.Join("; ", GooThemeService.LastLoadErrors.Take(2))}";
+        return $"{count} themes loaded from {files} JSON file(s) in {GooThemeService.ThemesDirectory}";
+    }
+
     private async Task SelectThemeAsync(string themeId)
     {
-        GooThemeService.ApplyToWindow(Props.MainWindow, themeId);
+        GooThemeService.ApplyToWindow(Props.MainWindow, themeId, Props.Controller.State.Settings.DisableRounding);
         await Props.Controller.SetProfileThemeAsync(Props.Controller.State.ActiveProfileName, themeId);
+    }
+
+    private async Task ToggleRoundingAsync(bool disabled)
+    {
+        var s = Props.Controller.State.Settings;
+        s.DisableRounding = disabled;
+        GooThemeService.ApplyToWindow(Props.MainWindow, s.Theme, disabled);
+        await Props.Controller.SaveOnlyAsync();
+        Props.ShowToast(disabled ? "Rounding disabled" : "Rounding enabled", disabled ? "All corners are square." : "Theme corner radius applied.", Tone.Info);
+    }
+
+    private void ReloadThemes()
+    {
+        GooThemeService.ReloadThemes();
+        var s = Props.Controller.State.Settings;
+        if (!GooThemeService.Themes.Any(t => string.Equals(t.Id, s.Theme, StringComparison.OrdinalIgnoreCase)))
+        {
+            s.Theme = GooThemeService.DefaultThemeId;
+            _ = Props.Controller.SaveOnlyAsync();
+        }
+        GooThemeService.ApplyToWindow(Props.MainWindow, s.Theme, s.DisableRounding);
+        _themeStatus = string.Empty;
+        Rebuild();
+        Props.ShowToast(
+            GooThemeService.LastLoadErrors.Count > 0 ? "Themes reloaded with warnings" : "Themes reloaded",
+            DefaultThemeStatus(),
+            GooThemeService.LastLoadErrors.Count > 0 ? Tone.Warning : Tone.Success);
+    }
+
+    private void OpenThemesFolder()
+    {
+        try
+        {
+            GooThemeService.SeedThemesFolder();
+            Process.Start(new ProcessStartInfo { FileName = GooThemeService.ThemesDirectory, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _themeStatus = $"Could not open themes folder: {ex.Message}";
+            Rebuild();
+        }
     }
 
     private async Task ToggleCompactRailAsync(bool compact)
@@ -452,8 +690,8 @@ public sealed class SettingsView : Cell<GooUiContext>
         string[] candidates =
         {
             Path.Combine(baseDir, "Skylight.Mcp.exe"),
-            Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\Skylight.Mcp\bin\Release\net8.0\Skylight.Mcp.exe")),
-            Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\Skylight.Mcp\bin\Debug\net8.0\Skylight.Mcp.exe"))
+            Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\Skylight.Mcp\bin\Release\net10.0\Skylight.Mcp.exe")),
+            Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\Skylight.Mcp\bin\Debug\net10.0\Skylight.Mcp.exe"))
         };
         foreach (var c in candidates)
         {

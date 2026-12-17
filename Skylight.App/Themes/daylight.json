@@ -1,0 +1,29 @@
+{
+  "id": "Daylight",
+  "name": "Nordic Daylight",
+  "description": "Crisp Windows 11 light workspace",
+  "light": true,
+  "rounding": "default",
+  "cornerRadius": 8,
+  "colors": {
+    "surface": "#F1F5F9",
+    "rail": "#E6ECF4",
+    "card": "#FFFFFF",
+    "header": "#E9EFF7",
+    "rowAlt": "#F8FAFC",
+    "hover": "#E2E8F0",
+    "selection": "#BFDBFE",
+    "border": "#CBD5E1",
+    "subtleBorder": "#E2E8F0",
+    "input": "#FFFFFF",
+    "console": "#F8FAFC",
+    "text": "#0F172A",
+    "mutedText": "#475569",
+    "code": "#1D4ED8",
+    "accent": "#2563EB",
+    "onAccent": "#FFFFFF",
+    "win": "#15803D",
+    "loss": "#BE123C",
+    "warning": "#B45309"
+  }
+}

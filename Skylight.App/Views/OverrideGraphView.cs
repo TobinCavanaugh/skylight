@@ -13,7 +13,7 @@ public sealed record ConflictMatrixRow(string RelativePath, string WinnerModName
 
 public sealed record InspectorEntry(string Id, string Title, string Detail);
 
-public sealed class OverrideGraphView : Cell<GooUiContext>
+public sealed class OverrideGraphView : PageCell
 {
     private const double NodeWidth = 215;
     private const double NodeHeight = 82;
@@ -272,7 +272,7 @@ public sealed class OverrideGraphView : Cell<GooUiContext>
                         BackgroundColor = isSel ? p.Accent : p.Card,
                         BorderColor = isSel ? p.Accent : p.ReadyGreen,
                         BorderWidth = 1,
-                        BorderRadius = 10,
+                        BorderRadius = p.Radius(10),
                         Padding = new Edges(2, 7),
                         Cursor = Cursor.Pointer
                     },
@@ -310,7 +310,7 @@ public sealed class OverrideGraphView : Cell<GooUiContext>
                 BackgroundColor = p.Console,
                 BorderColor = p.Border,
                 BorderWidth = 1,
-                BorderRadius = 8,
+                BorderRadius = p.Radius(8),
                 Overflow = Overflow.Hidden,
                 Width = Length.Percent(100),
                 Height = Length.Percent(100),
@@ -367,28 +367,28 @@ public sealed class OverrideGraphView : Cell<GooUiContext>
             borderCol = p.Warning;
             bgCol = p.IsLight ? Color.Rgb(254, 249, 235) : Color.Rgb(42, 36, 22);
             badgeCol = p.Warning;
-            statusText = $"+{node.WinningFileCount} won / -{node.OverriddenFileCount} lost";
+            statusText = $"+{node.WinningFileCount} won / −{node.OverriddenFileCount} lost";
         }
         else if (node.WinsAgainstCount > 0)
         {
             borderCol = p.Win;
             bgCol = p.IsLight ? Color.Rgb(240, 253, 244) : Color.Rgb(22, 42, 30);
             badgeCol = p.Win;
-            statusText = $"Wins {node.WinningFileCount} files";
+            statusText = $"Wins {SkylightUi.Count(node.WinningFileCount, "file")}";
         }
         else if (node.LosesToCount > 0)
         {
             borderCol = p.Loss;
             bgCol = p.IsLight ? Color.Rgb(255, 241, 242) : Color.Rgb(48, 22, 27);
             badgeCol = p.Loss;
-            statusText = $"Overridden ({node.OverriddenFileCount} files)";
+            statusText = $"Overridden ({SkylightUi.Count(node.OverriddenFileCount, "file")})";
         }
         else
         {
             borderCol = p.Border;
             bgCol = p.Card;
             badgeCol = p.TextSecondary;
-            statusText = $"{node.TotalFiles} files (Clean)";
+            statusText = $"{SkylightUi.Count(node.TotalFiles, "file")} (clean)";
         }
 
         bool isSelected = node.ModId.Equals(_selectedModId, StringComparison.OrdinalIgnoreCase);
@@ -405,7 +405,7 @@ public sealed class OverrideGraphView : Cell<GooUiContext>
                 BackgroundColor = bgCol,
                 BorderColor = isSelected ? p.Accent : borderCol,
                 BorderWidth = isSelected ? 2.5 : 1.5,
-                BorderRadius = 8,
+                BorderRadius = p.Radius(8),
                 Padding = new Edges(8, 10),
                 Cursor = Cursor.Pointer
             },
@@ -440,7 +440,7 @@ public sealed class OverrideGraphView : Cell<GooUiContext>
                                     DefaultStyle = new Style
                                     {
                                         BackgroundColor = p.TextPrimary.WithAlpha(0.14),
-                                        BorderRadius = 4,
+                                        BorderRadius = p.Radius(4),
                                         Padding = new Edges(1, 5)
                                     },
                                     Children = [new Text { Content = $"P{node.Priority}", FontSize = 10, FontWeight = 700, Color = p.TextPrimary }]
@@ -503,8 +503,8 @@ public sealed class OverrideGraphView : Cell<GooUiContext>
 
         if (_selectedEdge != null)
         {
-            title = $"{_selectedEdge.WinnerModName} -> {_selectedEdge.LoserModName}";
-            subtitle = $"{_selectedEdge.FileCount} overridden file(s). Winner has higher load priority.";
+            title = $"{_selectedEdge.WinnerModName} → {_selectedEdge.LoserModName}";
+            subtitle = $"{SkylightUi.Count(_selectedEdge.FileCount, "overridden file")}. Winner has higher load priority.";
             items = _selectedEdge.ConflictingFiles.Select((f, i) => new ListViewItem
             {
                 Id = $"e-{i}",
@@ -519,7 +519,7 @@ public sealed class OverrideGraphView : Cell<GooUiContext>
             {
                 showActions = true;
                 title = $"{node.ModName} (P{node.Priority})";
-                subtitle = $"Wins {node.WinningFileCount} file(s) against {node.WinsAgainstCount} mod(s); loses {node.OverriddenFileCount} file(s) to {node.LosesToCount} mod(s).";
+                subtitle = $"Wins {SkylightUi.Count(node.WinningFileCount, "file")} against {SkylightUi.Count(node.WinsAgainstCount, "mod")}; loses {SkylightUi.Count(node.OverriddenFileCount, "file")} to {SkylightUi.Count(node.LosesToCount, "mod")}.";
                 items = graph.Conflicts
                     .Where(c => c.WinnerModId == node.ModId || c.LoserModIds.Contains(node.ModId))
                     .Take(400)
@@ -588,20 +588,23 @@ public sealed class OverrideGraphView : Cell<GooUiContext>
             });
         }
 
-        contentChildren.Add(new Container
+        if (items.Count > 0)
         {
-            DefaultStyle = new Style { Flex = 1, MinHeight = 120, Width = Length.Percent(100) },
-            Children =
-            [
-                new ListView
-                {
-                    Items = items,
-                    SelectionMode = SelectionMode.None,
-                    Density = Density.Compact,
-                    Style = new Style { Width = Length.Percent(100), Height = Length.Percent(100) }
-                }
-            ]
-        });
+            contentChildren.Add(new Container
+            {
+                DefaultStyle = new Style { Flex = 1, MinHeight = 120, Width = Length.Percent(100) },
+                Children =
+                [
+                    new ListView
+                    {
+                        Items = items,
+                        SelectionMode = SelectionMode.None,
+                        Density = Density.Compact,
+                        Style = SkylightUi.FramelessList()
+                    }
+                ]
+            });
+        }
 
         return new Container
         {
