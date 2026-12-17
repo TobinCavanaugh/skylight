@@ -65,6 +65,7 @@ public sealed class ImportExportView : PageCell
                 [
                     new TextArea
                     {
+                        AccessibilityName = "Profile JSON",
                         Value = _jsonText,
                         MinimumRows = 8,
                         MaximumRows = 18,
@@ -180,6 +181,7 @@ public sealed class ImportExportView : PageCell
                         [
                             new TextField
                             {
+                                AccessibilityName = "Vortex backup or staging path",
                                 Value = _vortexPath,
                                 Placeholder = "Path to Vortex backup JSON, vortex.deployment.json, or staging folder",
                                 Density = Density.Compact,
@@ -245,7 +247,7 @@ public sealed class ImportExportView : PageCell
                                         Cell = r => new Container
                                         {
                                             DefaultStyle = new Style { Width = Length.Percent(100), Padding = 0, AlignItems = AlignItems.Center, JustifyContent = JustifyContent.Center },
-                                            Children = [new Checkbox { Value = r.Enabled, Disabled = true, Density = Density.Compact }]
+                                            Children = [new Checkbox { AccessibilityName = r.Name, Value = r.Enabled, Disabled = true, Density = Density.Compact }]
                                         }
                                     },
                                     new DataGridColumn<VortexPreviewRow> { Id = "files", Header = "Files", Width = 66, Value = r => r.FileCount.ToString() },

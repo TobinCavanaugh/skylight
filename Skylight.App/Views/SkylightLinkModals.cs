@@ -40,7 +40,7 @@ public sealed class InstallLinkModalCell : Cell<GooUiContext>
             p,
             "Install Mod",
             620,
-            360,
+            260,
             () => ui.CloseInstallLinkModal(),
             (w, h, compact) =>
             {
@@ -66,6 +66,7 @@ public sealed class InstallLinkModalCell : Cell<GooUiContext>
                             [
                                 new TextField
                                 {
+                                    AccessibilityName = "Nexus Mods or nxm link",
                                     Value = _link,
                                     Placeholder = "nexusmods.com/skyrimspecialedition/mods/3863  or  nxm://…",
                                     Clearable = true,
@@ -246,7 +247,7 @@ public sealed class MiniBrowserModalCell : Cell<GooUiContext>
                                 {
                                     Content = t.FromNxm ? t.RawLink : t.FilesPageUrl,
                                     FontFamily = "Consolas",
-                                    FontSize = 10.5,
+                                    FontSize = 11,
                                     Color = p.TextSecondary,
                                     Flex = 1,
                                     MinWidth = 0,
@@ -277,7 +278,7 @@ public sealed class MiniBrowserModalCell : Cell<GooUiContext>
                                 JustifyContent = JustifyContent.Center,
                                 FlexShrink = 0
                             },
-                            Children = [new Text { Content = (t.ModName.Length > 0 ? t.ModName[..1] : "N").ToUpperInvariant(), FontSize = 16, FontWeight = 700, Color = p.Accent }]
+                            Children = [new Text { Content = (t.ModName.Length > 0 ? t.ModName[..1] : "N").ToUpperInvariant(), FontSize = 16, FontWeight = 700, Color = p.AccentText }]
                         },
                         new Column
                         {
@@ -301,7 +302,7 @@ public sealed class MiniBrowserModalCell : Cell<GooUiContext>
                                 BorderWidth = 1,
                                 FlexShrink = 0
                             },
-                            Children = [new Text { Content = t.FromNxm ? "nxm:// link" : "Nexus page", FontSize = 10.5, FontWeight = 600, Color = t.FromNxm ? p.Accent : p.TextSecondary }]
+                            Children = [new Text { Content = t.FromNxm ? "nxm:// link" : "Nexus page", FontSize = 11, FontWeight = 600, Color = t.FromNxm ? p.Accent : p.TextSecondary }]
                         }
                     ]
                 },
@@ -363,7 +364,7 @@ public sealed class MiniBrowserModalCell : Cell<GooUiContext>
                     Leading = SkylightIcons.External(p.TextPrimary, 13),
                     Density = Density.Compact
                 },
-                "Open this page in the isolated WebView2 Mini-Browser helper"),
+                "Open this page in the Mini-Browser"),
             SkylightUi.Tip(
                 new ActionButton("Slow Download", (Action)(() => _ = ui.CloseMiniBrowserModalAsync(queueDownload: true)), ButtonVariant.Outline)
                 {
@@ -411,7 +412,7 @@ public sealed class MiniBrowserModalCell : Cell<GooUiContext>
             {
                 var file = f;
                 bool pick = f.FileId == t.FileId;
-                rows.Add(new Container
+                rows.Add(SkylightUi.Press(new Container
                 {
                     DefaultStyle = new Style
                     {
@@ -452,7 +453,7 @@ public sealed class MiniBrowserModalCell : Cell<GooUiContext>
                                     Children =
                                     [
                                         new Text { Content = file.Name, FontSize = 12.5, FontWeight = 600, Color = p.TextPrimary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis },
-                                        new Text { Content = $"v{file.Version} · {file.SizeDisplay}", FontSize = 10.5, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
+                                        new Text { Content = $"v{file.Version} · {file.SizeDisplay}", FontSize = 11, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
                                     ]
                                 },
                                 new Container
@@ -471,7 +472,7 @@ public sealed class MiniBrowserModalCell : Cell<GooUiContext>
                             ]
                         }
                     ]
-                });
+                }, file.Name, pick));
             }
         }
         else
@@ -509,7 +510,7 @@ public sealed class MiniBrowserModalCell : Cell<GooUiContext>
                                         Content = string.IsNullOrWhiteSpace(t.SizeDisplay) || t.SizeDisplay == "—"
                                             ? "File details load from Nexus Mods when an API key is set"
                                             : $"v{t.Version} · {t.SizeDisplay}",
-                                        FontSize = 10.5,
+                                        FontSize = 11,
                                         Color = p.TextSecondary,
                                         TextWrap = TextWrap.NoWrap,
                                         TextMaxLines = 1

@@ -161,6 +161,7 @@ public sealed class LogsView : PageCell
                                 SkylightUi.Tip(
                                     new TextField
                                     {
+                                        AccessibilityName = "Search log",
                                         Value = _search,
                                         Placeholder = $"Search {selectedSource?.Name ?? "log"}…",
                                         Clearable = true,
@@ -325,7 +326,7 @@ public sealed class LogsView : PageCell
     {
         bool active = _severity == id;
         var captured = id;
-        return new Container
+        return SkylightUi.Press(new Container
         {
             DefaultStyle = new Style
             {
@@ -349,11 +350,11 @@ public sealed class LogsView : PageCell
                     Children =
                     [
                         new Text { Content = label, FontSize = 11.5, FontWeight = 600, Color = active ? p.TextPrimary : p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
-                        new Text { Content = count.ToString(), FontSize = 10.5, FontWeight = 500, Color = p.TextSecondary.WithAlpha(0.75), TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
+                        new Text { Content = count.ToString(), FontSize = 11, FontWeight = 500, Color = p.TextSecondary.WithAlpha(0.75), TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
                     ]
                 }
             ]
-        };
+        }, $"{label}, {count}", active);
     }
 
     private async Task RefreshLogsAsync()

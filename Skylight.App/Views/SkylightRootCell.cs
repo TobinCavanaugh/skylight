@@ -146,7 +146,7 @@ public sealed class SkylightRootCell : Cell
             .FirstOrDefault() ?? settings.LaunchTargets.FirstOrDefault();
 
         Blob launchButton = SkylightUi.Tip(
-            new Container
+            SkylightUi.Press(new Container
             {
                 DefaultStyle = new Style
                 {
@@ -172,7 +172,7 @@ public sealed class SkylightRootCell : Cell
                     }
                 }),
                 Children = [SkylightIcons.Play(p.OnAccent, 17)]
-            },
+            }, primary != null ? $"Launch {primary.Name}" : "Configure launch buttons"),
             primary != null ? $"Launch {primary.Name} (auto-deploys pending changes first)" : "Configure launch buttons",
             PortalPlacement.Right);
 
@@ -187,7 +187,7 @@ public sealed class SkylightRootCell : Cell
                 Children =
                 [
                     new Text { Content = "Skylight", FontSize = 15, FontWeight = 700, Color = p.TextPrimary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
-                    new Text { Content = "MOD MANAGER", FontSize = 10, FontWeight = 600, Color = p.TextSecondary, LetterSpacing = 0.8, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
+                    new Text { Content = "Mod manager", FontSize = 11, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
                 ]
             });
         }
@@ -211,15 +211,17 @@ public sealed class SkylightRootCell : Cell
                 BuildNavItem(ui, p, compact, "graph", "Override Graph", SkylightIcons.Graph,
                     conflicts > 0 ? conflicts.ToString() : null, "warn",
                     "Inspect mod file overrides in an interactive node graph or matrix"),
-                BuildNavItem(ui, p, compact, "plugins", "Plugins & LOOT", SkylightIcons.Plugins, null, null,
-                    "Reorder .esm/.esl/.esp plugins, check masters, and run LOOT sorting")
+                BuildNavItem(ui, p, compact, "plugins", "Plugins & LOOT", SkylightIcons.Plugins,
+                    missingMasters > 0 ? $"!{missingMasters}" : null, "loss",
+                    missingMasters > 0
+                        ? $"{SkylightUi.Count(missingMasters, "plugin is", "plugins are")} missing a required master"
+                        : "Reorder .esm/.esl/.esp plugins, check masters, and run LOOT sorting")
             ]),
             BuildNavGroup(p, compact, "Tools",
             [
                 BuildNavItem(ui, p, compact, "checkpoints", "Checkpoints", SkylightIcons.History, null, null,
                     "Browse Git snapshots of your mod/plugin config and revert safely"),
-                BuildNavItem(ui, p, compact, "logs", "Logs & Crashes", SkylightIcons.Logs,
-                    missingMasters > 0 ? "!" : null, "loss",
+                BuildNavItem(ui, p, compact, "logs", "Logs & Crashes", SkylightIcons.Logs, null, null,
                     "Read SKSE64, Papyrus, CrashLogger, and Skylight diagnostic logs"),
                 BuildNavItem(ui, p, compact, "nexus", "Nexus Mods", SkylightIcons.Cloud,
                     pendingDownloads > 0 ? pendingDownloads.ToString() : (failedDownloads > 0 ? $"!{failedDownloads}" : null),
@@ -237,7 +239,7 @@ public sealed class SkylightRootCell : Cell
             "Configure game folders, themes, Nexus key, and MCP");
 
         Blob collapseButton = SkylightUi.Tip(
-            new Container
+            SkylightUi.Press(new Container
             {
                 DefaultStyle = new Style
                 {
@@ -265,7 +267,7 @@ public sealed class SkylightRootCell : Cell
                               ]
                     }
                 ]
-            },
+            }, compact ? "Expand sidebar" : "Collapse sidebar"),
             compact ? "Expand navigation sidebar" : "Collapse sidebar to icons",
             PortalPlacement.Right,
             new Style { Width = Length.Percent(100) });
@@ -324,11 +326,10 @@ public sealed class SkylightRootCell : Cell
         {
             children.Add(new Text
             {
-                Content = label.ToUpperInvariant(),
-                FontSize = 10,
-                FontWeight = 700,
+                Content = label,
+                FontSize = 11.5,
+                FontWeight = 600,
                 Color = p.TextSecondary,
-                LetterSpacing = 0.9,
                 Padding = new Edges(0, 9, 4, 9),
                 TextWrap = TextWrap.NoWrap,
                 TextMaxLines = 1
@@ -360,7 +361,7 @@ public sealed class SkylightRootCell : Cell
             });
         }
 
-        rowChildren.Add(iconFactory(active ? p.Accent : p.TextSecondary, 16));
+        rowChildren.Add(iconFactory(active ? p.TextPrimary : p.TextSecondary, 16));
 
         if (!compact)
         {
@@ -381,7 +382,7 @@ public sealed class SkylightRootCell : Cell
         if (!string.IsNullOrWhiteSpace(badge))
         {
             var bg = badgeTone == "loss" ? p.Loss.WithAlpha(0.18) : (badgeTone == "warn" ? p.Warning.WithAlpha(0.18) : p.Accent.WithAlpha(0.18));
-            var fg = badgeTone == "loss" ? p.Loss : (badgeTone == "warn" ? p.Warning : p.Accent);
+            var fg = badgeTone == "loss" ? p.Loss : (badgeTone == "warn" ? p.Warning : p.AccentText);
             rowChildren.Add(new Container
             {
                 DefaultStyle = new Style
@@ -393,12 +394,12 @@ public sealed class SkylightRootCell : Cell
                 },
                 Children =
                 [
-                    new Text { Content = badge, FontSize = 10, FontWeight = 700, Color = fg, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
+                    new Text { Content = badge, FontSize = 11, FontWeight = 700, Color = fg, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
                 ]
             });
         }
 
-        var btn = new Container
+        var btn = SkylightUi.Press(new Container
         {
             DefaultStyle = new Style
             {
@@ -426,7 +427,7 @@ public sealed class SkylightRootCell : Cell
                     Children = rowChildren
                 }
             ]
-        };
+        }, string.IsNullOrWhiteSpace(badge) ? label : $"{label}, {badge}", active);
 
         return SkylightUi.Tip(
             btn,
@@ -556,6 +557,7 @@ public sealed class SkylightRootCell : Cell
         rightChildren.Add(SkylightUi.Tip(
             new ComboBox
             {
+                AccessibilityName = "Profile",
                 Items = profileItems,
                 SelectedId = activeProfile,
                 Density = Density.Compact,
@@ -665,9 +667,11 @@ public sealed class SkylightRootCell : Cell
                     Width = Length.Percent(100),
                     Children =
                     [
-                        new ProgressBar
+                        ui.CurrentActivityKind == ActivityKind.Idle
+                        ? new Container { DefaultStyle = new Style { Width = Length.Percent(100), Height = 3 } }
+                        : new ProgressBar
                         {
-                            Value = ui.CurrentActivityKind == ActivityKind.Idle ? 100 : ui.CurrentActivityPercent,
+                            Value = ui.CurrentActivityPercent,
                             Tone = barTone,
                             FillStyle = new Style { BackgroundColor = barColor },
                             Style = new Style { Width = Length.Percent(100), Height = 3 }
@@ -706,11 +710,7 @@ public sealed class SkylightRootCell : Cell
             ]
         };
 
-        return SkylightUi.Tip(
-            bar,
-            $"Status: {ui.CurrentActivityMessage} (Green = Ready, Orange = Deploying, Blue = Downloading)",
-            PortalPlacement.Top,
-            new Style { Width = Length.Percent(100) });
+        return bar;
     }
 
     /* ======================================================================

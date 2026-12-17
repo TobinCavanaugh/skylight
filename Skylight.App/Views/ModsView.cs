@@ -185,6 +185,7 @@ public sealed class ModsView : PageCell
                 SkylightUi.Tip(
                     new Checkbox
                     {
+                        AccessibilityName = $"Enable {r.Name}",
                         Value = r.Enabled,
                         Density = Density.Compact,
                         OnChange = (Action<bool>)(v => ToggleModFast(r.Mod, v))
@@ -262,7 +263,7 @@ public sealed class ModsView : PageCell
                             Height = 20,
                             MaxWidth = Length.Percent(100),
                             BackgroundColor = catCol.WithAlpha(0.16),
-                            BorderColor = catCol.WithAlpha(0.8),
+                            BorderColor = catCol.WithAlpha(0.45),
                             BorderWidth = 1,
                             BorderRadius = p.Radius(10),
                             Padding = new Edges(0, 8),
@@ -280,7 +281,6 @@ public sealed class ModsView : PageCell
                                 AlignItems = AlignItems.Center,
                                 Children =
                                 [
-                                    new Container { DefaultStyle = new Style { Width = 6, Height = 6, BorderRadius = p.Radius(3), BackgroundColor = catCol, FlexShrink = 0 } },
                                     new Text
                                     {
                                         Content = r.Category,
@@ -382,7 +382,7 @@ public sealed class ModsView : PageCell
                         r,
                         SkylightUi.Tip(
                             new Row { Gap = 6, AlignItems = AlignItems.Center, Children = [bar, .. badges] },
-                            $"Overrides: +{r.Wins} winning file(s), -{r.Losses} losing file(s). Double-click row to open in Graph."));
+                            $"Wins {SkylightUi.Count(r.Wins, "file")}, loses {SkylightUi.Count(r.Losses, "file")}. Double-click the row to open it in the graph."));
                 }
             });
         }
@@ -437,11 +437,11 @@ public sealed class ModsView : PageCell
         var selectedDetail = selectedCount > 1
             ? $"{selectedCount} mods selected (Ctrl+T / Space toggle • Ctrl+O off • Ctrl+Shift+O on • Esc clear)"
             : selectedMod == null
-                ? "Space toggle • Ctrl+↑/↓ reorder • Ctrl+A select all • Ctrl+D deploy"
+                ? ctrl.State.Mods.Count == 0 ? string.Empty : "Space toggle • Ctrl+↑/↓ reorder • Ctrl+A select all • Ctrl+D deploy"
                 : $"{selectedMod.SourcePath} ({selectedMod.TotalBytes / 1024.0:N0} KB){(string.IsNullOrWhiteSpace(selectedMod.Notes) ? "" : $" | {selectedMod.Notes}")}";
 
         var summaryLine = _statusText == "Ready."
-            ? $"{rows.Count} shown ({enabledCount}/{ctrl.State.Mods.Count} active) • {ctrl.Graph.Conflicts.Count} conflicts • {ctrl.Checkpoints.Count} checkpoints"
+            ? (rows.Count == ctrl.State.Mods.Count ? string.Empty : $"Showing {rows.Count} of {SkylightUi.Count(ctrl.State.Mods.Count, "mod")}")
             : _statusText;
 
         var rootChildren = new List<Blob>
@@ -449,8 +449,8 @@ public sealed class ModsView : PageCell
             SkylightUi.PageHeader(
                 p,
                 "Mods",
-                "Lower rows win conflicts. Toggle mods, drag priorities, and right-click a row for actions.",
-                $"{ctrl.State.Mods.Count} mods • {enabledCount} active • {ctrl.Graph.Conflicts.Count} conflicts",
+                "Lower rows win conflicts. Right-click a row for actions.",
+                ctrl.State.Mods.Count == 0 ? null : $"{enabledCount} of {ctrl.State.Mods.Count} active",
                 SkylightUi.Tip(
                     new ActionButton("Install Mod", (Action)(() => ui.OpenInstallLinkModal()), ButtonVariant.Primary)
                     {
@@ -476,7 +476,7 @@ public sealed class ModsView : PageCell
             // Unified single-tier wrapping toolbar
             new Container
             {
-                DefaultStyle = GooThemeService.ToolbarStyle(p),
+                DefaultStyle = ctrl.State.Mods.Count == 0 ? new Style { Display = Display.None } : GooThemeService.ToolbarStyle(p),
                 Width = Length.Percent(100),
                 Children =
                 [
@@ -707,14 +707,14 @@ public sealed class ModsView : PageCell
                     Gap = 2,
                     Children =
                     [
-                        new Text { Content = label, FontSize = 10, FontWeight = 600, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+                        new Text { Content = label, FontSize = 11, FontWeight = 600, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
                         new Text { Content = value, FontSize = 12, FontWeight = 600, Color = valueColor ?? p.TextPrimary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }
                     ]
                 }
             ]
         };
 
-        Blob SectionLabel(string text) => new Text { Content = text, FontSize = 10.5, FontWeight = 700, Color = p.TextSecondary, LetterSpacing = 0.6, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 };
+        Blob SectionLabel(string text) => new Text { Content = text, FontSize = 11, FontWeight = 700, Color = p.TextSecondary, LetterSpacing = 0.6, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 };
 
         Blob FileRow(string path, bool win)
         {
@@ -733,9 +733,9 @@ public sealed class ModsView : PageCell
                             new Container
                             {
                                 DefaultStyle = new Style { Padding = new Edges(1, 5), BackgroundColor = (win ? p.Win : p.Loss).WithAlpha(0.16), BorderRadius = p.Radius(4), FlexShrink = 0 },
-                                Children = [new Text { Content = win ? "WIN" : "LOST", FontSize = 9, FontWeight = 700, Color = win ? p.Win : p.Loss, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }]
+                                Children = [new Text { Content = win ? "WIN" : "LOST", FontSize = 11, FontWeight = 700, Color = win ? p.Win : p.Loss, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }]
                             },
-                            new Text { Content = path, FontSize = 10.5, FontFamily = "Consolas", Color = p.TextSecondary, Flex = 1, MinWidth = 0, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }
+                            new Text { Content = path, FontSize = 11, FontFamily = "Consolas", Color = p.TextSecondary, Flex = 1, MinWidth = 0, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }
                         ]
                     }
                 ]
@@ -766,6 +766,7 @@ public sealed class ModsView : PageCell
                     new Container { DefaultStyle = new Style { Width = 9, Height = 9, BorderRadius = p.Radius(5), BackgroundColor = color, FlexShrink = 0 } },
                     new ComboBox
                     {
+                        AccessibilityName = "Category",
                         Items = ctrl.State.Settings.Categories.OrderBy(c => c.SortOrder).Select(c => new SelectionItem(c.Name, c.Name)).ToList(),
                         SelectedId = mod.Category,
                         Density = Density.Compact,
@@ -789,13 +790,13 @@ public sealed class ModsView : PageCell
         {
             if (winFiles.Count > 0)
             {
-                bodyChildren.Add(new Text { Content = $"Wins over {wins} file(s)", FontSize = 10.5, FontWeight = 600, Color = p.Win, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 });
+                bodyChildren.Add(new Text { Content = $"Wins {SkylightUi.Count(wins, "file")}", FontSize = 11, FontWeight = 600, Color = p.Win, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 });
                 foreach (var path in winFiles)
                     bodyChildren.Add(FileRow(path, win: true));
             }
             if (lossFiles.Count > 0)
             {
-                bodyChildren.Add(new Text { Content = $"Loses to {losses} file(s)", FontSize = 10.5, FontWeight = 600, Color = p.Loss, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 });
+                bodyChildren.Add(new Text { Content = $"Loses {SkylightUi.Count(losses, "file")}", FontSize = 11, FontWeight = 600, Color = p.Loss, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 });
                 foreach (var path in lossFiles)
                     bodyChildren.Add(FileRow(path, win: false));
             }
@@ -817,6 +818,7 @@ public sealed class ModsView : PageCell
         bodyChildren.Add(SectionLabel("Notes"));
         bodyChildren.Add(new TextArea
         {
+            AccessibilityName = "Notes",
             Value = mod.Notes ?? string.Empty,
             Placeholder = "Add a note about this mod…",
             MinimumRows = 3,
@@ -927,6 +929,7 @@ public sealed class ModsView : PageCell
             SkylightUi.Tip(
                 new TextField
                 {
+                    AccessibilityName = "Filter mods",
                     Value = _search,
                     Placeholder = "Filter mods…",
                     Clearable = true,
@@ -946,6 +949,7 @@ public sealed class ModsView : PageCell
         children.Add(SkylightUi.Tip(
             new ComboBox
             {
+                AccessibilityName = "Sort mods by",
                 Items = sortItems,
                 SelectedId = _sortBy,
                 Density = Density.Compact,
@@ -1036,7 +1040,7 @@ public sealed class ModsView : PageCell
             TextMaxLines = 1
         });
 
-        return new Container
+        return SkylightUi.Press(new Container
         {
             DefaultStyle = new Style
             {
@@ -1052,7 +1056,7 @@ public sealed class ModsView : PageCell
             HoverStyle = active ? null : new Style { BackgroundColor = p.Hover },
             OnClick = (Action)onClick,
             Children = [new Row { Gap = 6, AlignItems = AlignItems.Center, Children = rowChildren }]
-        };
+        }, $"{label}, {count}", active);
     }
 
     private Blob BuildCategoryDropdown(GooUiContext ui, SkylightThemePalette p)
@@ -1082,7 +1086,7 @@ public sealed class ModsView : PageCell
                     JustifyContent = JustifyContent.Center,
                     FlexShrink = 0
                 },
-                Children = [new Text { Content = changed.ToString(), FontSize = 10, FontWeight = 700, Color = p.OnAccent, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }]
+                Children = [new Text { Content = changed.ToString(), FontSize = 11, FontWeight = 700, Color = p.OnAccent, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }]
             });
         }
 
@@ -1125,7 +1129,7 @@ public sealed class ModsView : PageCell
         {
             Children =
             [
-                new Container
+                SkylightUi.Press(new Container
                 {
                     Handle = _catDropHandle,
                     DefaultStyle = new Style
@@ -1142,7 +1146,7 @@ public sealed class ModsView : PageCell
                     HoverStyle = new Style { BackgroundColor = p.Hover },
                     OnClick = (Action)(() => { _catMenuOpen = !_catMenuOpen; Rebuild(); }),
                     Children = [new Row { Gap = 6, AlignItems = AlignItems.Center, Children = triggerChildren }]
-                },
+                }, "Filter by category"),
                 new Menu
                 {
                     Anchor = _catDropHandle,
@@ -1190,7 +1194,7 @@ public sealed class ModsView : PageCell
                     Width = Length.Percent(100),
                     Children =
                     [
-                        new Text { Content = $"{count} selected", FontSize = 12, FontWeight = 700, Color = p.Accent, Padding = new Edges(0, 4, 0, 6), TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+                        new Text { Content = $"{count} selected", FontSize = 12, FontWeight = 700, Color = p.AccentText, Padding = new Edges(0, 4, 0, 6), TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
                         new ActionButton("Enable", (Action)(() => SetSelectedModsEnabled(true)), ButtonVariant.Subtle) { Density = Density.Compact },
                         new ActionButton("Disable", (Action)(() => SetSelectedModsEnabled(false)), ButtonVariant.Subtle) { Density = Density.Compact },
                         SkylightUi.Divider(p),

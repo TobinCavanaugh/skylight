@@ -112,6 +112,7 @@ public sealed class OverrideGraphView : PageCell
                                 SkylightUi.Tip(
                                     new TextField
                                     {
+                                        AccessibilityName = "Filter mods or files",
                                         Value = _filter,
                                         Placeholder = "Filter mod or file path...",
                                         Clearable = true,
@@ -262,7 +263,7 @@ public sealed class OverrideGraphView : PageCell
                 double cy = ((wPos.Y + lPos.Y) / 2.0 + NodeHeight / 2.0) * _zoom + _pan.Y - 11;
 
                 var capturedEdge = edge;
-                canvasChildren.Add(new Container
+                canvasChildren.Add(SkylightUi.Press(new Container
                 {
                     DefaultStyle = new Style
                     {
@@ -287,12 +288,12 @@ public sealed class OverrideGraphView : PageCell
                         new Text
                         {
                             Content = $"{edge.FileCount} file{(edge.FileCount == 1 ? "" : "s")}",
-                            FontSize = 10,
+                            FontSize = 11,
                             FontWeight = 600,
                             Color = isSel ? p.OnAccent : p.TextPrimary
                         }
                     ]
-                });
+                }, $"{edge.WinnerModName} overrides {edge.LoserModName}, {SkylightUi.Count(edge.FileCount, "file")}", isSel));
             }
 
             // Mod Nodes
@@ -443,13 +444,13 @@ public sealed class OverrideGraphView : PageCell
                                         BorderRadius = p.Radius(4),
                                         Padding = new Edges(1, 5)
                                     },
-                                    Children = [new Text { Content = $"P{node.Priority}", FontSize = 10, FontWeight = 700, Color = p.TextPrimary }]
+                                    Children = [new Text { Content = $"P{node.Priority}", FontSize = 11, FontWeight = 700, Color = p.TextPrimary }]
                                 },
                                 new Text { Content = node.ModName, FontSize = 12, FontWeight = 600, Color = p.TextPrimary, Flex = 1, MinWidth = 0, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }
                             ]
                         },
                         new Text { Content = statusText, FontSize = 11.5, FontWeight = 500, Color = badgeCol, TextTrimming = TextTrimming.Ellipsis },
-                        new Text { Content = $"{node.TotalFiles} files • {node.Category}", FontSize = 10.5, Color = p.TextSecondary, TextTrimming = TextTrimming.Ellipsis }
+                        new Text { Content = $"{node.TotalFiles} files • {node.Category}", FontSize = 11, Color = p.TextSecondary, TextTrimming = TextTrimming.Ellipsis }
                     ]
                 }
             ]

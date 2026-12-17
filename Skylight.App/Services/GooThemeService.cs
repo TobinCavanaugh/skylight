@@ -53,6 +53,8 @@ public sealed record SkylightThemePalette(
     public Color TextSecondary => Color.Parse(TextSecondaryHex);
     public Color CodeForeground => Color.Parse(CodeForegroundHex);
     public Color Accent => Color.Parse(AccentHex);
+    /// <summary>The accent, lightened on dark themes so small accent text stays readable.</summary>
+    public Color AccentText => IsLight ? Accent : Color.Lerp(Accent, Color.White, 0.35);
     public Color OnAccent => Color.Parse(OnAccentHex);
     public Color Win => Color.Parse(WinHex);
     public Color Loss => Color.Parse(LossHex);
@@ -151,7 +153,7 @@ public static class GooThemeService
             SurfaceHex: "#0E131B", RailHex: "#141B26", CardHex: "#18202D", HeaderHex: "#1F2938", RowAltHex: "#131924",
             HoverHex: "#242F42", SelectionHex: "#2D4776", BorderHex: "#2C394E", SubtleBorderHex: "#1E2838", InputHex: "#131923",
             ConsoleHex: "#0B0F16", TextPrimaryHex: "#E8EEF7", TextSecondaryHex: "#9AA8BE", CodeForegroundHex: "#A5D8FF",
-            AccentHex: "#3B82F6", OnAccentHex: "#FFFFFF", WinHex: "#4ADE80", LossHex: "#FB7185", WarningHex: "#FBBF24",
+            AccentHex: "#2F6FE4", OnAccentHex: "#FFFFFF", WinHex: "#4ADE80", LossHex: "#FB7185", WarningHex: "#FBBF24",
             CornerRadius: 8),
         new SkylightThemePalette(
             Id: "Obsidian", DisplayName: "Obsidian Frost", Subtitle: "High-contrast deep obsidian with Skyrim frost blue", IsLight: false,
@@ -266,7 +268,7 @@ public static class GooThemeService
                                 TextPrimaryHex: Pick(c.Text, fallback?.TextPrimaryHex, "#E8EEF7"),
                                 TextSecondaryHex: Pick(c.MutedText, fallback?.TextSecondaryHex, "#9AA8BE"),
                                 CodeForegroundHex: Pick(c.Code, fallback?.CodeForegroundHex, "#A5D8FF"),
-                                AccentHex: Pick(c.Accent, fallback?.AccentHex, "#3B82F6"),
+                                AccentHex: Pick(IsOldMidnightAccent(id, c) ? null : c.Accent, fallback?.AccentHex, "#2F6FE4"),
                                 OnAccentHex: Pick(c.OnAccent, fallback?.OnAccentHex, "#FFFFFF"),
                                 WinHex: Pick(c.Win, fallback?.WinHex, "#4ADE80"),
                                 LossHex: Pick(c.Loss, fallback?.LossHex, "#FB7185"),
@@ -317,6 +319,13 @@ public static class GooThemeService
         if (!_loaded)
             ReloadThemes();
     }
+
+    // Theme files are copied to the workspace once, so older installs still hold Midnight's first accent,
+    // which was too light for white button text. Files with any other color are left alone.
+    private static bool IsOldMidnightAccent(string id, ThemeColors c) =>
+        string.Equals(id, "Midnight", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(c.Accent?.Trim(), "#3B82F6", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(c.OnAccent?.Trim(), "#FFFFFF", StringComparison.OrdinalIgnoreCase);
 
     private static string Pick(string? value, string? fallback, string hardDefault) =>
         !string.IsNullOrWhiteSpace(value) ? value!.Trim() : (!string.IsNullOrWhiteSpace(fallback) ? fallback! : hardDefault);

@@ -38,6 +38,23 @@ internal static class SkylightUi
     public static string Count(int n, string singular, string? plural = null) =>
         $"{n:N0} {(n == 1 ? singular : plural ?? singular + "s")}";
 
+    /// <summary>Makes a custom clickable container work like a button: Tab reaches it, it shows focus, and screen readers announce it.</summary>
+    public static Container Press(Container target, string name, bool? selected = null)
+    {
+        target.Focusable = true;
+        var click = target.OnClick;
+        target.OnKeyDown = (Func<KeyEvent, bool>)(e =>
+        {
+            if (e.Repeat || e.TargetEditsText || e.Key is not (Key.Enter or Key.Space))
+                return false;
+            click.Invoke();
+            return true;
+        });
+        target.Accessibility = new Accessibility { Role = AccessibilityRole.Button, Name = name, Selected = selected };
+        target.FocusStyle = new Style { OutlineColor = GooThemeService.Current.TextPrimary, OutlineWidth = 2, OutlineOffset = -2 };
+        return target;
+    }
+
     public static Blob Spacer() => new Container { DefaultStyle = new Style { Flex = 1, MinWidth = 0 } };
 
     public static Blob ConfirmDialog(GooUiContext ui, SkylightThemePalette p) =>

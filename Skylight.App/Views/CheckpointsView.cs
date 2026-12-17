@@ -215,6 +215,7 @@ public sealed class CheckpointsView : PageCell
                             [
                                 new TextArea
                                 {
+                                    AccessibilityName = "Raw config diff",
                                     Value = _selectedDiff?.RawDiff ?? string.Empty,
                                     ReadOnly = true,
                                     Style = new Style { Width = Length.Percent(100), Height = Length.Percent(100) },
@@ -269,6 +270,7 @@ public sealed class CheckpointsView : PageCell
                                 SkylightUi.Tip(
                                     new TextField
                                     {
+                                        AccessibilityName = "Checkpoint label",
                                         Value = _labelInput,
                                         Placeholder = "Checkpoint label (e.g. 'Stable 45fps load order')",
                                         Density = Density.Compact,

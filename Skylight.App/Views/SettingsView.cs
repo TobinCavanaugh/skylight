@@ -55,7 +55,7 @@ public sealed class SettingsView : PageCell
             var capturedId = theme.Id;
             var previewRadius = p.Radius(4);
             themeCards.Add(SkylightUi.Tip(
-                new Container
+                SkylightUi.Press(new Container
                 {
                     DefaultStyle = new Style
                     {
@@ -127,11 +127,11 @@ public sealed class SettingsView : PageCell
                                     ]
                                 },
                                 new Text { Content = theme.DisplayName, FontSize = 12.5, FontWeight = 600, Color = theme.TextPrimary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis },
-                                new Text { Content = (theme.IsLight ? "Light" : "Dark") + " \u2022 " + theme.Subtitle, FontSize = 10.5, Color = theme.TextSecondary, TextWrap = TextWrap.Wrap, TextMaxLines = 2, TextTrimming = TextTrimming.Ellipsis }
+                                new Text { Content = (theme.IsLight ? "Light" : "Dark") + " \u2022 " + theme.Subtitle, FontSize = 11, Color = theme.TextSecondary, TextWrap = TextWrap.Wrap, TextMaxLines = 2, TextTrimming = TextTrimming.Ellipsis }
                             ]
                         }
                     ]
-                },
+                }, $"{theme.DisplayName} theme", selected),
                 $"Apply {theme.DisplayName} theme to profile '{ui.Controller.State.ActiveProfileName}'"));
         }
 
@@ -386,6 +386,7 @@ public sealed class SettingsView : PageCell
                                             new Text { Content = "API Key", FontSize = 12.5, Color = p.TextSecondary, DefaultStyle = new Style { Width = 64 } },
                                             new TextField
                                             {
+                                                AccessibilityName = "Nexus API key",
                                                 Value = _nexusKey,
                                                 Password = true,
                                                 RevealPassword = true,
@@ -419,7 +420,7 @@ public sealed class SettingsView : PageCell
                         SkylightUi.PanelCard(
                             p,
                             "MCP Server (Model Context Protocol)",
-                            "Connect AI assistants to inspect conflicts, sort LOOT, optimize INIs, and read SKSE logs.",
+                            "Lets an AI assistant read conflicts and logs and manage your load order.",
                             new Column
                             {
                                 Gap = 8,
@@ -428,6 +429,7 @@ public sealed class SettingsView : PageCell
                                 [
                                     new TextArea
                                     {
+                                        AccessibilityName = "MCP client config",
                                         Value = mcpSnippet,
                                         ReadOnly = true,
                                         Style = new Style { Width = Length.Percent(100), Height = 135 },
@@ -468,6 +470,7 @@ public sealed class SettingsView : PageCell
             new Text { Content = label, FontSize = 12.5, Color = p.TextSecondary, DefaultStyle = new Style { Width = 135 } },
             new TextField
             {
+                AccessibilityName = label,
                 Value = value,
                 Density = Density.Compact,
                 Style = new Style { Flex = 1, MinWidth = 140 },
@@ -489,7 +492,7 @@ public sealed class SettingsView : PageCell
     {
         bool active = string.Equals(id, current, StringComparison.OrdinalIgnoreCase);
         var captured = id;
-        return new Container
+        return SkylightUi.Press(new Container
         {
             DefaultStyle = new Style
             {
@@ -507,7 +510,7 @@ public sealed class SettingsView : PageCell
             [
                 new Text { Content = label, FontSize = 12, FontWeight = active ? 600 : 500, Color = active ? p.TextPrimary : p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
             ]
-        };
+        }, label, active);
     }
 
     private async Task ToggleAutoCheckpointAsync(bool enabled)

@@ -150,6 +150,7 @@ public sealed class PluginsView : PageCell
                     SkylightUi.Tip(
                         new Checkbox
                         {
+                            AccessibilityName = $"Enable {r.Plugin.FileName}",
                             Value = r.Enabled,
                             Disabled = !r.CanToggle,
                             Density = Density.Compact,
@@ -325,7 +326,7 @@ public sealed class PluginsView : PageCell
             SkylightUi.PageHeader(
                 p,
                 "Plugins & LOOT",
-                "Authentic Skyrim SE load slots (00–FD for ESP/ESM, FE 000–FE FFF for ESL), master checks and LOOT sorting.",
+                "Load order, missing masters and LOOT sorting. Regular plugins use slots 00 to FD, light plugins share FE.",
                 slotText,
                 SkylightUi.Tip(
                     new ActionButton("Sort LOOT", (Action)(() => _ = SortLootAsync()), ButtonVariant.Primary)
@@ -368,6 +369,7 @@ public sealed class PluginsView : PageCell
                             SkylightUi.Tip(
                                 new TextField
                                 {
+                                    AccessibilityName = "Filter plugins",
                                     Value = _filter,
                                     Placeholder = "Filter plugins, owners or masters…",
                                     Clearable = true,
@@ -596,7 +598,7 @@ public sealed class PluginsView : PageCell
                     ]
                 });
             }
-            children.Add(new Text { Content = sub, FontSize = 10.5, Color = p.TextSecondary, TextWrap = TextWrap.Wrap, TextMaxLines = 2, TextTrimming = TextTrimming.Ellipsis });
+            children.Add(new Text { Content = sub, FontSize = 11, Color = p.TextSecondary, TextWrap = TextWrap.Wrap, TextMaxLines = 2, TextTrimming = TextTrimming.Ellipsis });
 
             var border = goodOrWarn == true ? p.Warning.WithAlpha(0.45) : p.Border;
             return new Container
@@ -664,7 +666,7 @@ public sealed class PluginsView : PageCell
         {
             bool active = _viewFilter == id;
             var captured = id;
-            buttons.Add(new Container
+            buttons.Add(SkylightUi.Press(new Container
             {
                 DefaultStyle = new Style
                 {
@@ -690,7 +692,7 @@ public sealed class PluginsView : PageCell
                         TextMaxLines = 1
                     }
                 ]
-            });
+            }, label, active));
         }
 
         return new Container
@@ -731,7 +733,7 @@ public sealed class PluginsView : PageCell
                     Width = Length.Percent(100),
                     Children =
                     [
-                        new Text { Content = $"{count} selected", FontSize = 12, FontWeight = 700, Color = p.Accent, Padding = new Edges(0, 4, 0, 6), TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
+                        new Text { Content = $"{count} selected", FontSize = 12, FontWeight = 700, Color = p.AccentText, Padding = new Edges(0, 4, 0, 6), TextWrap = TextWrap.NoWrap, TextMaxLines = 1 },
                         new ActionButton("Enable", (Action)(() => SetSelectedEnabled(true)), ButtonVariant.Subtle) { Density = Density.Compact },
                         new ActionButton("Disable", (Action)(() => SetSelectedEnabled(false)), ButtonVariant.Subtle) { Density = Density.Compact },
                         SkylightUi.Divider(p),
@@ -798,7 +800,7 @@ public sealed class PluginsView : PageCell
                     new Text
                     {
                         Content = text,
-                        FontSize = 10,
+                        FontSize = 11,
                         FontWeight = missing ? 700 : 500,
                         Color = missing ? p.Loss : p.TextSecondary,
                         TextWrap = TextWrap.NoWrap,

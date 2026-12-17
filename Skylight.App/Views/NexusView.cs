@@ -21,7 +21,12 @@ public sealed class NexusView : PageCell
 {
     private string _lookupText = string.Empty;
     private string _nxmText = string.Empty;
-    private string _statusText = "Idle.";
+    private string _statusText = string.Empty;
+    private bool _searching;
+    private string? _searchError;
+    private string? _lastSearch;
+    private bool _loadingFiles;
+    private string? _filesError;
     private double _progress;
     private long? _selectedModId;
     private string _selectedModTitle = "Files";
@@ -99,7 +104,7 @@ public sealed class NexusView : PageCell
                 SkylightUi.PageHeader(
                     p,
                     "Nexus Mods",
-                    "Search Nexus Mods, inspect files and install with a Premium API key, an nxm:// link, or the isolated Mini-Browser queue for free accounts.",
+                    "Premium accounts install directly. Free accounts queue files and download them in the Mini-Browser.",
                     pending > 0 ? $"{pending} in queue" : "Queue clear",
                     SkylightUi.Tip(
                         new ActionButton("Open Mini-Browser Queue", (Action)(() => ui.LaunchMiniBrowser()), ButtonVariant.Primary)
@@ -107,7 +112,7 @@ public sealed class NexusView : PageCell
                             Leading = SkylightIcons.External(p.OnAccent, 13),
                             Density = Density.Compact
                         },
-                        "Launch Skylight's isolated WebView2 browser showing only Nexus Slow Download buttons for your queue")),
+                        "Launch Skylight's built-in browser and work through the queue")),
 
                 new Container
                 {
@@ -125,6 +130,7 @@ public sealed class NexusView : PageCell
                                 SkylightUi.Tip(
                                     new TextField
                                     {
+                                        AccessibilityName = "Nexus download link",
                                         Value = _nxmText,
                                         Placeholder = "nxm://skyrimspecialedition/mods/3863/files/… — paste a Nexus download link",
                                         Clearable = true,
@@ -164,7 +170,7 @@ public sealed class NexusView : PageCell
                         new Container
                         {
                             DefaultStyle = new Style { Width = 150 },
-                            Children = [new ProgressBar { Value = _progress, Tone = Tone.Info, Style = new Style { Width = Length.Percent(100) } }]
+                            Children = _progress is <= 0 or >= 100 ? [] : [new ProgressBar { Value = _progress, Tone = Tone.Info, Style = new Style { Width = Length.Percent(100) } }]
                         }
                     ]
                 }
@@ -182,11 +188,18 @@ public sealed class NexusView : PageCell
                 DefaultStyle = new Style { Padding = new Edges(18, 10), Width = Length.Percent(100) },
                 Children =
                 [
-                    new EmptyState
-                    {
-                        Title = "No mods loaded yet.",
-                        Description = "Search Nexus Mods by keyword, or enter a Mod ID or nexusmods.com URL."
-                    }
+                    _searching
+                        ? new EmptyState { Title = "Searching Nexus Mods…", Description = $"Looking for \"{_lastSearch}\"." }
+                        : _searchError != null
+                        ? new EmptyState
+                        {
+                            Title = "Search failed.",
+                            Description = $"Check your connection, then try again.\n{_searchError}",
+                            Action = new ActionButton("Try again", (Action)(() => _ = SearchOrFetchAsync()), ButtonVariant.Outline) { Density = Density.Compact }
+                        }
+                        : _lastSearch != null
+                        ? new EmptyState { Title = $"No mods match \"{_lastSearch}\".", Description = "Try a shorter keyword, or paste the mod's Nexus page link." }
+                        : new EmptyState { Title = "Find a mod.", Description = "Search by keyword, mod ID, or nexusmods.com link." }
                 ]
             });
         }
@@ -197,7 +210,7 @@ public sealed class NexusView : PageCell
                 var captured = row;
                 bool selected = _selectedModId == row.ModId;
                 var avatarLetter = string.IsNullOrWhiteSpace(row.Name) ? "?" : row.Name.Trim()[..1].ToUpperInvariant();
-                listChildren.Add(new Container
+                listChildren.Add(SkylightUi.Press(new Container
                 {
                     DefaultStyle = new Style
                     {
@@ -232,7 +245,7 @@ public sealed class NexusView : PageCell
                                         JustifyContent = JustifyContent.Center,
                                         FlexShrink = 0
                                     },
-                                    Children = [new Text { Content = avatarLetter, FontSize = 12, FontWeight = 700, Color = p.Accent }]
+                                    Children = [new Text { Content = avatarLetter, FontSize = 12, FontWeight = 700, Color = p.AccentText }]
                                 },
                                 new Column
                                 {
@@ -245,7 +258,7 @@ public sealed class NexusView : PageCell
                                         new Text
                                         {
                                             Content = $"Mod #{row.ModId} · {row.Endorsements:N0} endorsements",
-                                            FontSize = 10.5,
+                                            FontSize = 11,
                                             Color = p.TextSecondary,
                                             TextWrap = TextWrap.NoWrap,
                                             TextMaxLines = 1,
@@ -253,11 +266,11 @@ public sealed class NexusView : PageCell
                                         }
                                     ]
                                 },
-                                new Text { Content = "View files", FontSize = 11, FontWeight = 600, Color = p.Accent, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
+                                new Text { Content = "View files", FontSize = 11, FontWeight = 600, Color = p.AccentText, TextWrap = TextWrap.NoWrap, TextMaxLines = 1 }
                             ]
                         }
                     ]
-                });
+                }, $"View files for {row.Name}", selected));
             }
         }
 
@@ -281,7 +294,7 @@ public sealed class NexusView : PageCell
                             Children =
                             [
                                 new Text { Content = "Search Results", FontSize = 14, FontWeight = 600, Color = p.TextPrimary },
-                                new Text { Content = "GraphQL v2 · works with free accounts", FontSize = 11, Color = p.TextSecondary }
+                                new Text { Content = "Works with free accounts", FontSize = 11, Color = p.TextSecondary }
                             ]
                         },
                         new Row
@@ -294,6 +307,7 @@ public sealed class NexusView : PageCell
                                 SkylightUi.Tip(
                                     new TextField
                                     {
+                                        AccessibilityName = "Search Nexus Mods",
                                         Value = _lookupText,
                                         Placeholder = "Search mods — e.g. grass, weather, SkyUI… or Mod ID / URL",
                                         Clearable = true,
@@ -340,12 +354,12 @@ public sealed class NexusView : PageCell
                         Children =
                         [
                             new Text { Content = _selectedModTitle, FontSize = 13.5, FontWeight = 600, Color = p.TextPrimary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis },
-                            new Text { Content = _selectedModId == null ? "Search and pick a mod to see its files" : $"Mod #{_selectedModId} · {_fileRows.Count} file(s)", FontSize = 11, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }
+                            new Text { Content = _selectedModId == null ? "No mod selected" : $"Mod #{_selectedModId} · {SkylightUi.Count(_fileRows.Count, "file")}", FontSize = 11, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }
                         ]
                     },
                     SkylightUi.Tip(
                         new ActionButton("Mini-Browser", (Action)OpenSelectedInMiniBrowser, ButtonVariant.Outline) { Density = Density.Compact, Disabled = _selectedModId == null },
-                        "Open this mod's Nexus page in Skylight's isolated WebView2 browser")
+                        "Open this mod's Nexus page in the Mini-Browser")
                 ]
             }
         };
@@ -354,7 +368,7 @@ public sealed class NexusView : PageCell
         {
             children.Add(new Text
             {
-                Content = "No files loaded. Load a mod first.",
+                Content = _filesError ?? (_loadingFiles ? "Loading files…" : _selectedModId == null ? "Pick a search result to see its files." : "This mod has no files."),
                 FontSize = 11.5,
                 Color = p.TextSecondary,
                 TextWrap = TextWrap.Wrap
@@ -367,7 +381,7 @@ public sealed class NexusView : PageCell
             {
                 var file = f;
                 bool isSelected = _selectedFileId == file.FileId;
-                fileRows.Add(new Container
+                fileRows.Add(SkylightUi.Press(new Container
                 {
                     DefaultStyle = new Style
                     {
@@ -397,19 +411,19 @@ public sealed class NexusView : PageCell
                                     Children =
                                     [
                                         new Text { Content = file.Name, FontSize = 12, FontWeight = 600, Color = p.TextPrimary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis },
-                                        new Text { Content = $"v{file.Version} · {file.SizeDisplay} · {file.CategoryName}", FontSize = 10.5, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }
+                                        new Text { Content = $"v{file.Version} · {file.SizeDisplay} · {file.CategoryName}", FontSize = 11, Color = p.TextSecondary, TextWrap = TextWrap.NoWrap, TextMaxLines = 1, TextTrimming = TextTrimming.Ellipsis }
                                     ]
                                 },
                                 SkylightUi.Tip(
                                     new ActionButton("Queue", (Action)(() => _ = AddFileToQueueAsync(file)), ButtonVariant.Outline) { Density = Density.Compact },
-                                    "Add this file to the Guided Queue for free Mini-Browser downloading"),
+                                    "Add this file to the download queue (free accounts)"),
                                 SkylightUi.Tip(
                                     new ActionButton("Direct", (Action)(() => _ = DownloadFileAsync(file)), ButtonVariant.Primary) { Density = Density.Compact },
                                     "Download and install immediately via API key (requires Nexus Premium)")
                             ]
                         }
                     ]
-                });
+                }, file.Name, isSelected));
             }
 
             children.Add(new Container
@@ -474,7 +488,7 @@ public sealed class NexusView : PageCell
                             new Text
                             {
                                 Content = $"#{item.ModId} · file {item.FileId}" + (item.Category != "General" ? $" · {item.Category}" : string.Empty) + (string.IsNullOrWhiteSpace(item.Details) ? string.Empty : $" · {item.Details}"),
-                                FontSize = 10.5,
+                                FontSize = 11,
                                 Color = p.TextSecondary,
                                 TextWrap = TextWrap.NoWrap,
                                 TextMaxLines = 1,
@@ -571,7 +585,7 @@ public sealed class NexusView : PageCell
                                     Children =
                                     [
                                         new Text { Content = "Download Queue", FontSize = 14, FontWeight = 600, Color = p.TextPrimary },
-                                        new Text { Content = "Synced with MCP · install each file in one click", FontSize = 11, Color = p.TextSecondary }
+                                        new Text { Content = "Files waiting to download or install", FontSize = 11, Color = p.TextSecondary }
                                     ]
                                 },
                                 new ActionButton("Refresh", (Action)(() => { _ = Props.Controller.ReloadFromDiskAsync(); }), ButtonVariant.Outline) { Density = Density.Compact }
@@ -619,6 +633,10 @@ public sealed class NexusView : PageCell
             return;
         }
 
+        _searching = true;
+        _searchError = null;
+        _lastSearch = input;
+        _searchRows = new();
         _statusText = $"Searching Nexus Mods for '{input}'...";
         Rebuild();
 
@@ -626,6 +644,7 @@ public sealed class NexusView : PageCell
         {
             using var client = new NexusModsClient();
             var (hits, _) = await client.SearchModsAsync(input, Props.Controller.State.Settings.GameDomain, "endorsements", 25);
+            _searching = false;
             _searchRows = hits.Select(h => new SearchModRow(h.ModId, h.Name, h.Endorsements, h)).ToList();
             _statusText = $"Found {hits.Count} mods matching '{input}'.";
             if (_searchRows.Count > 0)
@@ -633,7 +652,9 @@ public sealed class NexusView : PageCell
         }
         catch (Exception ex)
         {
-            _statusText = $"Search failed: {ex.Message}";
+            _searching = false;
+            _searchError = ex.Message;
+            _statusText = "Search failed.";
         }
         Props.MainWindow.Post(Rebuild);
     }
@@ -642,6 +663,10 @@ public sealed class NexusView : PageCell
     {
         _selectedModId = modId;
         _selectedFileId = null;
+        _loadingFiles = true;
+        _filesError = null;
+        _fileRows = new();
+        _selectedModTitle = fallbackName;
         _statusText = $"Fetching files for Mod #{modId}...";
         Props.MainWindow.Post(Rebuild);
 
@@ -663,6 +688,7 @@ public sealed class NexusView : PageCell
                 files = await client.GetModFilesGraphQlAsync(modId, Props.Controller.State.Settings.GameDomain);
             }
 
+            _loadingFiles = false;
             _selectedModTitle = $"{info.Name} (#{info.ModId})";
             _fileRows = files
                 .OrderByDescending(f => f.CategoryName == "MAIN")
@@ -677,7 +703,9 @@ public sealed class NexusView : PageCell
         {
             _selectedModTitle = fallbackName;
             _fileRows = new List<ModFileRow>();
-            _statusText = $"Failed loading files: {ex.Message}";
+            _loadingFiles = false;
+            _filesError = $"Could not load files: {ex.Message}";
+            _statusText = "Could not load files.";
         }
         Props.MainWindow.Post(Rebuild);
     }

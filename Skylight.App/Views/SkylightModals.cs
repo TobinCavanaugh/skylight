@@ -485,7 +485,7 @@ public sealed class CategoryEditorModalCell : Cell<GooUiContext>
         var swatches = SwatchHexes.Select(hex =>
         {
             var c = GooThemeService.ParseHex(hex, p.Accent);
-            return (Blob)new Container
+            return (Blob)SkylightUi.Press(new Container
             {
                 DefaultStyle = new Style
                 {
@@ -498,7 +498,7 @@ public sealed class CategoryEditorModalCell : Cell<GooUiContext>
                     Cursor = Cursor.Pointer
                 },
                 OnClick = (Action)(() => { if (cur != null) { cur.ColorHex = hex; Rebuild(); } })
-            };
+            }, $"Use color {hex}", string.Equals(cur?.ColorHex, hex, StringComparison.OrdinalIgnoreCase));
         }).ToList();
 
         Blob footer = new Row
@@ -808,6 +808,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
                             SkylightUi.Tip(
                                 new ComboBox
                                 {
+                                    AccessibilityName = "Profile theme",
                                     Items = themeItems,
                                     SelectedId = selectedTheme.Id,
                                     Density = Density.Compact,
@@ -831,6 +832,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
                             SkylightUi.Tip(
                                 new TextField
                                 {
+                                    AccessibilityName = "New profile name",
                                     Value = _newName,
                                     Placeholder = "New profile name...",
                                     Density = Density.Compact,
@@ -842,6 +844,7 @@ public sealed class ProfileManagerModalCell : Cell<GooUiContext>
                             SkylightUi.Tip(
                                 new ComboBox
                                 {
+                                    AccessibilityName = "New profile theme",
                                     Items = themeItems,
                                     SelectedId = _newTheme,
                                     Density = Density.Compact,
@@ -1315,6 +1318,7 @@ public sealed class ModDetailsModalCell : Cell<GooUiContext>
                                             new Text { Content = "Category", FontSize = 12, FontWeight = 500, Color = p.TextSecondary },
                                             new ComboBox
                                             {
+                                                AccessibilityName = "Category",
                                                 Items = catItems,
                                                 SelectedId = _category,
                                                 Density = Density.Compact,
@@ -1328,6 +1332,7 @@ public sealed class ModDetailsModalCell : Cell<GooUiContext>
                             new Text { Content = "Notes", FontSize = 12, FontWeight = 500, Color = p.TextSecondary },
                             new TextArea
                             {
+                                AccessibilityName = "Notes",
                                 Value = _notes,
                                 Placeholder = "Add load order notes, compatibility reminders, or FOMOD choices...",
                                 MinimumRows = 4,
@@ -1460,7 +1465,7 @@ public sealed class FomodWizardModalCell : Cell<GooUiContext>
                     var toggle = new Checkbox
                     {
                         Value = isChecked,
-                        Label = multi ? plugin.Name : $"{plugin.Name} ({(isChecked ? "Selected" : "Option")})",
+                        Label = plugin.Name,
                         Disabled = disabled,
                         Density = Density.Compact,
                         OnChange = (Action<bool>)(val =>
@@ -1570,7 +1575,7 @@ public sealed class FomodWizardModalCell : Cell<GooUiContext>
                                 Width = 140,
                                 Children =
                                 [
-                                    new Text { Content = $"Step {Math.Max(1, pos + 1)} of {Math.Max(1, visibleSteps.Count)}", FontSize = 11.5, Color = p.Accent },
+                                    new Text { Content = $"Step {Math.Max(1, pos + 1)} of {Math.Max(1, visibleSteps.Count)}", FontSize = 11.5, Color = p.AccentText },
                                     new ProgressBar { Value = visibleSteps.Count > 0 ? (double)(pos + 1) / visibleSteps.Count * 100.0 : 100, Tone = Tone.Info }
                                 ]
                             }
