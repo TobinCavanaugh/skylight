@@ -1,0 +1,96 @@
+name: Build
+
+# - Push to master  -> replaces the rolling "latest" prerelease
+# - Push a v* tag   -> creates a permanent versioned release (e.g. v1.0.0)
+# - Pull request    -> build + test only; zip is attached to the workflow run
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test Skylight.Tests/Skylight.Tests.csproj -c Release
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "0.0.$env:GITHUB_RUN_NUMBER" }
+          $common = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', "-p:Version=$version",
+            '-p:DebugType=none', '-p:SatelliteResourceLanguages=en', '-p:PublishReadyToRun=true')
+
+          # One flat folder: the app looks for its helper exes beside itself, and all three share one .NET runtime.
+          foreach ($project in 'Skylight.Mcp', 'Skylight.MiniBrowser', 'Skylight.App') {
+            dotnet publish "$project/$project.csproj" @common -o out/Skylight
+          }
+          Remove-Item out/Skylight/*.xml
+
+          foreach ($exe in 'Skylight.App.exe', 'Skylight.MiniBrowser.exe', 'Skylight.Mcp.exe') {
+            if (-not (Test-Path "out/Skylight/$exe")) { throw "$exe is missing from the package" }
+          }
+
+          Compress-Archive out/Skylight out/Skylight-win-x64.zip
+          $size = (Get-Item out/Skylight-win-x64.zip).Length / 1MB
+          Write-Host ('Package size: {0:N1} MB' -f $size)
+          if ($size -gt 50) { throw 'The download is over the 50 MB budget.' }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Skylight-win-x64
+          path: out/Skylight-win-x64.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Skylight-win-x64
+
+      - name: Publish versioned release
+        if: github.ref_type == 'tag'
+        run: gh release create "$GITHUB_REF_NAME" Skylight-win-x64.zip --verify-tag --title "Skylight $GITHUB_REF_NAME" --generate-notes
+
+      - name: Replace rolling latest build
+        if: github.ref_type == 'branch'
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release delete latest --cleanup-tag --yes
+          fi
+          gh release create latest Skylight-win-x64.zip \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Latest build" \
+            --notes "Automatic build of master at $GITHUB_SHA."

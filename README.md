@@ -40,8 +40,9 @@
 - Includes a sidebar queue badge and alert pill when downloads are pending or waiting.
 
 ### Themes & Responsive Layout
-- Five built-in themes stored per profile and applied live across all pages and modals: **Midnight Slate**, **Obsidian Frost**, **Nordic Daylight** (light), **Dwemer Brass**, and **Nightingale Plum**.
-- Automatically collapses to a compact icon navigation rail (`66px`) on narrow windows (`MinWidth: 680`), keeps modals constrained cleanly inside the viewport with `Escape` dismissal, and provides resizable `GridSplitter` dividers.
+- Themes are JSON files in `%LOCALAPPDATA%\SkylightModManager\themes` (seeded on first run from `Skylight.App/Themes/*.json`). Each profile remembers its own theme, applied live across all pages and modals. The five starter themes are **Midnight Slate**, **Obsidian Frost**, **Nordic Daylight** (light), **Dwemer Brass**, and **Nightingale Plum**.
+- Edit a theme file to change its colors, `cornerRadius`, or set `"rounding": "none"`. Copy a file to add a new theme, then click **Reload Themes** in Settings & Themes. The **Disable rounding** option sets all corner radii to 0.
+- New top-bar layout with tool launchers, **Manually Deploy**, Purge, profile switcher and theme cycler; sidebar keeps grouped navigation and Settings at the bottom. Mods has multi-select category chips that collapse into a Categories dropdown with a count bubble on narrow windows. Install Mod accepts Nexus Mods page links or `nxm://` links, opens the Mini-Browser preview, and queues the file when you close it.
 
 ![Settings and Themes](docs/screenshots/settings-themes.png)
 
@@ -54,9 +55,12 @@
 
 ## Basic Guide
 
-### Prerequisites
+### Download
+Grab `Skylight-win-x64.zip` from [Releases](https://github.com/TobinCavanaugh/skylight/releases), extract it anywhere, and run `Skylight.App.exe`. It is under 50 MB and needs no .NET install. **Latest build** is rebuilt on every push to `master`; versioned releases are created from `v*` tags.
+
+### Prerequisites (building from source)
 - **Windows 10 / 11** (hardware-accelerated Vulkan 1.3 GPU or Goo's built-in CPU software renderer)
-- **.NET 10 SDK** (`10.0.403+`, to build `Skylight.App` & `Skylight.MiniBrowser`, plus `.NET 8 Runtime` if running `Skylight.Mcp` / `Skylight.Tests`)
+- **.NET 10 SDK** (`10.0.403+`, to build everything)
 - **Microsoft Edge WebView2 Runtime** (preinstalled on most Windows 10/11 systems; used for `Skylight.MiniBrowser`)
 - **Git** on `PATH` (optional, enables Git Configuration Checkpoints)
 
@@ -103,7 +107,7 @@ Copy the ready-made snippet from **Settings & Themes → MCP Server**, or add th
 {
   "mcpServers": {
     "skylight": {
-      "command": "C:\\path\\to\\Skylight.Mcp\\bin\\Release\\net8.0\\Skylight.Mcp.exe",
+      "command": "C:\\path\\to\\Skylight\\Skylight.Mcp.exe",
       "args": [
         "--state",
         "%LOCALAPPDATA%\\SkylightModManager\\state.json"
@@ -113,6 +117,8 @@ Copy the ready-made snippet from **Settings & Themes → MCP Server**, or add th
 }
 ```
 
+> Set `SKYLIGHT_HOME` to a folder to keep a completely separate workspace (portable setups, testing).
+>
 > You can also set the `SKYLIGHT_STATE_PATH` environment variable instead of passing `--state`. While `Skylight.App.exe` is open, its file watcher automatically refreshes the UI whenever `Skylight.Mcp` updates `state.json`.
 
 ### Available MCP Tools (36)
@@ -170,7 +176,7 @@ Skylight.sln
 ├── Skylight.Core/          # Deployment engine, FOMOD parser, LOOT sorter, TES plugin parser,
 │                           # conflict graph, Vortex/JSON importers, Nexus client, Git checkpoints
 ├── Skylight.App/           # Declarative C# + Goo + Goo.Widgets desktop UI (.NET 10, Vulkan/CPU)
-├── Skylight.MiniBrowser/   # Isolated WebView2 Mini-Browser & FOMOD helper window
+├── Skylight.MiniBrowser/   # Isolated Goo + WebView2 Mini-Browser with FOMOD installs
 ├── Skylight.Mcp/           # Stdio JSON-RPC 2.0 MCP server exposing 31 tools
 ├── Skylight.Tests/         # xUnit test suite covering Core services and MCP protocol
 └── docs/screenshots/       # Live Goo UI screenshots embedded in README

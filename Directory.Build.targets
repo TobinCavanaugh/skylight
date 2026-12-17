@@ -1,0 +1,17 @@
+<Project>
+
+  <!-- Keeps the self-contained download small: these runtime files are only for debuggers, crash dumps,
+       opt-in garbage collectors, and HTTP/3. Removing them here also removes them from deps.json. -->
+  <Target Name="TrimRuntimePack" AfterTargets="ResolveRuntimePackAssets" Condition="'$(SelfContained)' == 'true'">
+    <ItemGroup>
+      <_UnusedRuntimeFile Include="@(RuntimePackAsset)" Condition="$([System.String]::Copy('%(Filename)').StartsWith('mscordaccore'))
+                          or $([System.String]::Copy('%(Filename)').StartsWith('Microsoft.DiaSymReader.Native'))
+                          or '%(Filename)' == 'mscordbi' or '%(Filename)' == 'createdump'
+                          or '%(Filename)' == 'clrgc' or '%(Filename)' == 'clrgcexp'
+                          or '%(Filename)' == 'msquic'" />
+      <RuntimePackAsset Remove="@(_UnusedRuntimeFile)" />
+      <ReferenceCopyLocalPaths Remove="@(_UnusedRuntimeFile)" />
+    </ItemGroup>
+  </Target>
+
+</Project>
